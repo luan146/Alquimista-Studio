@@ -111,6 +111,8 @@ def build_selection_page(window: Any) -> QWidget:
     search_row.addWidget(window.selection_search, 1)
     window.selection_filter = QComboBox()
     window.selection_filter.addItem("📋 Todas as páginas", "all")
+    window.selection_filter.addItem("Já baixadas", "downloaded")
+    window.selection_filter.addItem("Ainda não baixadas", "not_downloaded")
     window.selection_filter.addItem("✅ Somente selecionadas", "selected")
     window.selection_filter.addItem("⬜ Somente não selecionadas", "unselected")
     window.selection_filter.addItem("🌐 Páginas públicas", "public")
@@ -126,6 +128,20 @@ def build_selection_page(window: Any) -> QWidget:
         return result
 
     selection_actions = FlowLayout(spacing=6)
+    selection_actions.addWidget(
+        selection_button(
+            "Marcar visíveis",
+            lambda _checked=False: window._set_selection(Qt.CheckState.Checked, visible_only=True),
+            "Marca apenas as páginas que aparecem no filtro/pesquisa atual.",
+        )
+    )
+    selection_actions.addWidget(
+        selection_button(
+            "Desmarcar visíveis",
+            lambda _checked=False: window._set_selection(Qt.CheckState.Unchecked, visible_only=True),
+            "Desmarca apenas as páginas que aparecem no filtro/pesquisa atual.",
+        )
+    )
     selection_actions.addWidget(
         selection_button(
             "Marcar tudo",
@@ -195,7 +211,12 @@ def build_selection_page(window: Any) -> QWidget:
     detail_layout.addWidget(guidance)
     window.selection_count = QLabel("0 páginas selecionadas")
     window.selection_count.setStyleSheet("font-weight: 600;")
-    detail_layout.addWidget(window.selection_count)
+    footer_row = QHBoxLayout()
+    footer_row.addWidget(window.selection_count, 1)
+    footer_row.addWidget(
+        button("Próximo: Exportar →", lambda: window._show_page("export"), primary=True)
+    )
+    detail_layout.addLayout(footer_row)
     window.selection_stack.addWidget(detail)
     layout.addWidget(window.selection_stack, 1)
     return page

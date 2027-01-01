@@ -148,18 +148,29 @@ class FlowLayout(QLayout):
         return y + line_height - rect.y()
 
 NAVIGATION = [
-    ("dashboard", "Dashboard"),
     ("sources", "Fontes"),
     ("connection", "Conexão"),
     ("selection", "Espaços e seleção"),
+    ("export", "Exportar"),
+    ("sync", "Sincronizar"),
+    ("dashboard", "Dashboard"),
     ("markdown", "Markdown"),
     ("consolidation", "Consolidação"),
     ("extraction", "Extração e revisão"),
     ("results", "Resultados"),
 ]
 
+PRIMARY_NAV_KEYS = {"sources", "connection", "selection", "export", "sync"}
+
+NAV_SECTION_HEADERS = {
+    "sources": "PASSO A PASSO",
+    "sync": "ATUALIZAR",
+}
+
 NAV_ICON_INDEX = {
     "dashboard": 0,
+    "export": 6,
+    "sync": 7,
     "sources": 1,
     "connection": 2,
     "pages": 3,

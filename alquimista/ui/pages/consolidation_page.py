@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QPushButton,
     QScrollArea,
     QSizePolicy,
     QSpinBox,
@@ -28,13 +29,14 @@ from ..components import button, card, page_header
 
 def build_consolidation_page(window: Any) -> QWidget:
     page, layout = page_header(
-        "Pacotes para NotebookLM e RAG",
-        "Configure as regras de agrupamento e gere pacotes otimizados para envio.",
+        "Consolidação de pacotes",
+        "Escolha uma predefinição ou personalize como seus documentos serão agrupados para o NotebookLM.",
         "📦",
     )
 
     splitter = QSplitter(Qt.Orientation.Horizontal)
 
+    # Left column: Simple presets -> Grouping -> Collapsible advanced settings
     controls_scroll = QScrollArea()
     controls_scroll.setWidgetResizable(True)
     controls_scroll.setMinimumWidth(0)
@@ -43,11 +45,59 @@ def build_consolidation_page(window: Any) -> QWidget:
     )
     controls_widget = QWidget()
     controls_layout = QVBoxLayout(controls_widget)
-    controls_layout.setContentsMargins(0, 0, 8, 0)
-    controls_layout.setSpacing(10)
+    controls_layout.setContentsMargins(0, 0, 10, 0)
+    controls_layout.setSpacing(12)
 
     controls_card, controls_card_layout = card()
     controls_card.setObjectName("consolidationControlsCard")
+    controls_card_layout.setContentsMargins(16, 16, 16, 16)
+    controls_card_layout.setSpacing(14)
+
+    # 1. Quick Presets
+    preset_section = QVBoxLayout()
+    preset_section.setSpacing(6)
+    preset_title = QLabel("1. Escolha rápida")
+    preset_title.setStyleSheet("font-size: 10.5pt; font-weight: 700;")
+    preset_section.addWidget(preset_title)
+
+    preset_hint = QLabel(
+        "Aplica automaticamente o agrupamento e os limites ideais para cada destino."
+    )
+    preset_hint.setObjectName("subtitle")
+    preset_hint.setWordWrap(True)
+    preset_section.addWidget(preset_hint)
+
+    preset_row = QHBoxLayout()
+    preset_row.setSpacing(8)
+    for preset_title_text, preset_key, tooltip in [
+        (
+            "NotebookLM (Recomendado)",
+            "notebooklm",
+            "Agrupa por espaço com margem segura abaixo de 500 mil palavras por fonte.",
+        ),
+        (
+            "Arquivo Único",
+            "single_file",
+            "Junta todas as páginas selecionadas em um único arquivo Markdown.",
+        ),
+        (
+            "Por Módulo",
+            "by_module",
+            "Separa um arquivo consolidado para cada módulo principal.",
+        ),
+    ]:
+        preset_btn = button(
+            preset_title_text,
+            lambda _checked=False, k=preset_key: window.apply_consolidation_preset(k),
+        )
+        preset_btn.setObjectName("presetButton")
+        preset_btn.setToolTip(tooltip)
+        preset_row.addWidget(preset_btn)
+    preset_row.addStretch()
+    preset_section.addLayout(preset_row)
+    controls_card_layout.addLayout(preset_section)
+
+    # 2. Grouping & Naming (clean, always visible)
     window.con_group = QComboBox()
     for label, value in [
         ("Tudo em uma sequência", "single"),
@@ -60,6 +110,7 @@ def build_consolidation_page(window: Any) -> QWidget:
         ("Grupos definidos manualmente", "manual"),
     ]:
         window.con_group.addItem(label, value)
+
     window.con_pages = QSpinBox()
     window.con_pages.setRange(1, 10_000)
     window.con_chars = QSpinBox()
@@ -78,109 +129,135 @@ def build_consolidation_page(window: Any) -> QWidget:
     window.con_depth_example.setObjectName("subtitle")
     window.con_depth_example.setWordWrap(True)
     window.con_prefix = QLineEdit()
-    window.con_hierarchy = QCheckBox("Repetir a árvore no arquivo consolidado")
-    window.con_hierarchy.setToolTip(
-        "Inclui os níveis do caminho como títulos antes de cada documento."
-    )
+    window.con_prefix.setPlaceholderText("Opcional (ex.: docs)")
+    window.con_hierarchy = QCheckBox("Repetir títulos das pastas antes de cada página")
 
-    def step_frame(number: str, title: str) -> tuple[QFrame, QVBoxLayout]:
-        frame = QFrame()
-        frame.setObjectName("consolidationStep")
-        step_layout = QVBoxLayout(frame)
-        step_layout.setContentsMargins(14, 12, 14, 12)
-        step_layout.setSpacing(8)
-        header = QHBoxLayout()
-        badge = QLabel(number)
-        badge.setObjectName("consolidationStepNumber")
-        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        badge.setFixedSize(26, 26)
-        header.addWidget(badge)
-        title_label = QLabel(title)
-        title_label.setStyleSheet("font-size: 11pt; font-weight: 700;")
-        header.addWidget(title_label)
-        header.addStretch()
-        step_layout.addLayout(header)
-        return frame, step_layout
+    grouping_frame = QFrame()
+    grouping_frame.setObjectName("consolidationStep")
+    grouping_layout = QVBoxLayout(grouping_frame)
+    grouping_layout.setContentsMargins(14, 12, 14, 12)
+    grouping_layout.setSpacing(8)
 
-    strategy, strategy_layout = step_frame("1", "Estratégia de agrupamento")
-    strategy_form = QFormLayout()
-    strategy_form.addRow("Agrupamento", window.con_group)
-    strategy_layout.addLayout(strategy_form)
+    grouping_title = QLabel("2. Como separar os arquivos")
+    grouping_title.setStyleSheet("font-size: 10.5pt; font-weight: 700;")
+    grouping_layout.addWidget(grouping_title)
+
+    grouping_form = QFormLayout()
+    grouping_form.setSpacing(8)
+    grouping_form.addRow("Agrupamento", window.con_group)
+    grouping_form.addRow("Prefixo do arquivo", window.con_prefix)
+    grouping_layout.addLayout(grouping_form)
+
     window.con_group_help = QLabel()
     window.con_group_help.setObjectName("subtitle")
     window.con_group_help.setWordWrap(True)
-    strategy_layout.addWidget(window.con_group_help)
-    controls_card_layout.addWidget(strategy)
+    grouping_layout.addWidget(window.con_group_help)
 
-    limits, limits_layout = step_frame("2", "Limites do pacote")
+    window.con_filename_preview = QLabel("Exemplo de arquivo: pacote-01.md")
+    window.con_filename_preview.setObjectName("subtitle")
+    grouping_layout.addWidget(window.con_filename_preview)
+    controls_card_layout.addWidget(grouping_frame)
+
+    # 3. Collapsible Advanced Limits & Depth
+    advanced_frame = QFrame()
+    advanced_frame.setObjectName("consolidationStep")
+    advanced_layout = QVBoxLayout(advanced_frame)
+    advanced_layout.setContentsMargins(14, 10, 14, 10)
+    advanced_layout.setSpacing(8)
+
+    advanced_toggle = QPushButton("Ajustes avançados (limites e profundidade) ▸")
+    advanced_toggle.setObjectName("markdownSectionHeader")
+    advanced_toggle.setCheckable(True)
+    advanced_toggle.setChecked(False)
+    advanced_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+    advanced_layout.addWidget(advanced_toggle)
+
+    advanced_body = QWidget()
+    advanced_body_layout = QVBoxLayout(advanced_body)
+    advanced_body_layout.setContentsMargins(0, 4, 0, 2)
+    advanced_body_layout.setSpacing(8)
+
     limits_form = QFormLayout()
+    limits_form.setSpacing(8)
     limits_form.addRow("Máximo de páginas", window.con_pages)
     limits_form.addRow("Máximo de caracteres", window.con_chars)
     limits_form.addRow("Profundidade dos módulos", window.con_depth_choice)
-    limits_layout.addLayout(limits_form)
-    limits_layout.addWidget(window.con_depth_example)
-    limits_help = QLabel(
-        "O pacote respeita os dois limites. Uma página nunca é cortada ao meio; "
-        "se exceder sozinha o limite, ela é mantida inteira e sinalizada na prévia."
-    )
-    limits_help.setObjectName("subtitle")
-    limits_help.setWordWrap(True)
-    limits_layout.addWidget(limits_help)
-    controls_card_layout.addWidget(limits)
+    advanced_body_layout.addLayout(limits_form)
+    advanced_body_layout.addWidget(window.con_depth_example)
+    advanced_body_layout.addWidget(window.con_hierarchy)
+    advanced_body.setVisible(False)
+    advanced_layout.addWidget(advanced_body)
 
-    identity, identity_layout = step_frame("3", "Identificação do arquivo")
-    identity_form = QFormLayout()
-    identity_form.addRow("Prefixo", window.con_prefix)
-    identity_form.addRow("Estrutura", window.con_hierarchy)
-    identity_layout.addLayout(identity_form)
-    window.con_filename_preview = QLabel("Exemplo de arquivo: pacote-01.md")
-    window.con_filename_preview.setObjectName("subtitle")
-    identity_layout.addWidget(window.con_filename_preview)
-    controls_card_layout.addWidget(identity)
+    def _toggle_advanced(checked: bool) -> None:
+        advanced_body.setVisible(checked)
+        advanced_toggle.setText(
+            "Ajustes avançados (limites e profundidade) ▾"
+            if checked
+            else "Ajustes avançados (limites e profundidade) ▸"
+        )
 
+    advanced_toggle.toggled.connect(_toggle_advanced)
+    controls_card_layout.addWidget(advanced_frame)
+
+    # Compact rule summary
     summary = QFrame()
     summary.setObjectName("consolidationSummary")
     summary_layout = QVBoxLayout(summary)
     summary_layout.setContentsMargins(12, 10, 12, 10)
-    summary_title = QLabel("ⓘ  Resumo das regras atuais")
-    summary_title.setStyleSheet("font-weight: 700;")
+    summary_layout.setSpacing(4)
+    summary_title = QLabel("Resumo ativo")
+    summary_title.setStyleSheet("font-weight: 600; font-size: 9pt;")
     summary_layout.addWidget(summary_title)
     window.con_summary = QLabel()
+    window.con_summary.setObjectName("subtitle")
     window.con_summary.setWordWrap(True)
     summary_layout.addWidget(window.con_summary)
     controls_card_layout.addWidget(summary)
 
+    # Primary actions
     actions = QHBoxLayout()
+    actions.setSpacing(8)
     window.preview_consolidation_button = button(
-        "👁 Prévia da distribuição", window.preview_consolidation
+        "Atualizar prévia", window.preview_consolidation
     )
     window.generate_consolidation_button = button(
-        "🚀 Gerar pacotes", window.run_consolidation, primary=True
+        "Gerar pacotes", window.run_consolidation, primary=True
     )
     actions.addWidget(window.preview_consolidation_button)
     actions.addWidget(window.generate_consolidation_button)
+    if hasattr(window, "open_drive_publish_dialog"):
+        actions.addWidget(
+            button("Publicar no Google Drive", window.open_drive_publish_dialog)
+        )
+    actions.addStretch()
     controls_card_layout.addLayout(actions)
+
     controls_layout.addWidget(controls_card)
     controls_layout.addStretch()
     controls_scroll.setWidget(controls_widget)
     splitter.addWidget(controls_scroll)
 
+    # Right column: Live Distribution Preview
     preview_card, preview_layout = card()
     preview_card.setObjectName("consolidationPreviewCard")
     preview_card.setMinimumWidth(0)
     preview_card.setSizePolicy(
         QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding
     )
+    preview_layout.setContentsMargins(16, 16, 16, 16)
+    preview_layout.setSpacing(12)
+
     preview_header = QHBoxLayout()
     preview_title_block = QVBoxLayout()
-    preview_title = QLabel("◉  Prévia da distribuição")
-    preview_title.setStyleSheet("font-size: 13pt; font-weight: 700;")
-    preview_subtitle = QLabel("Estimativa baseada nas regras atuais.")
+    preview_title_block.setSpacing(2)
+    preview_title = QLabel("Prévia dos pacotes")
+    preview_title.setStyleSheet("font-size: 12pt; font-weight: 700;")
+    preview_subtitle = QLabel("Veja quantos arquivos serão gerados antes de consolidar.")
     preview_subtitle.setObjectName("subtitle")
     preview_title_block.addWidget(preview_title)
     preview_title_block.addWidget(preview_subtitle)
     preview_header.addLayout(preview_title_block, 1)
-    window.con_preview_status = QLabel("◌ Prévia pendente")
+    window.con_preview_status = QLabel("Prévia pendente")
     window.con_preview_status.setObjectName("consolidationPreviewStatus")
     preview_header.addWidget(window.con_preview_status, 0, Qt.AlignmentFlag.AlignTop)
     preview_layout.addLayout(preview_header)
@@ -190,16 +267,17 @@ def build_consolidation_page(window: Any) -> QWidget:
     stats.setSpacing(8)
     for column, (key, title, suffix) in enumerate(
         [
-            ("packages", "Pacotes estimados", "arquivos"),
-            ("pages", "Páginas totais", "páginas"),
-            ("characters", "Caracteres totais", "caracteres"),
-            ("average", "Média por pacote", "páginas"),
+            ("packages", "Pacotes", "arquivos"),
+            ("pages", "Páginas", "total"),
+            ("characters", "Caracteres", "estimado"),
+            ("average", "Média", "págs/pacote"),
         ]
     ):
         metric = QFrame()
         metric.setObjectName("consolidationMetric")
         metric_layout = QVBoxLayout(metric)
-        metric_layout.setContentsMargins(10, 10, 10, 8)
+        metric_layout.setContentsMargins(10, 8, 10, 8)
+        metric_layout.setSpacing(2)
         title_label = QLabel(title)
         title_label.setObjectName("subtitle")
         value_label = QLabel("—")
@@ -216,12 +294,14 @@ def build_consolidation_page(window: Any) -> QWidget:
     preview_layout.addLayout(stats)
 
     window.con_distribution_title = QLabel("Distribuição por grupo")
-    window.con_distribution_title.setStyleSheet("font-weight: 700;")
+    window.con_distribution_title.setStyleSheet("font-weight: 600; font-size: 9.5pt;")
     preview_layout.addWidget(window.con_distribution_title)
+
     window.con_depth_preview = QLabel()
     window.con_depth_preview.setObjectName("subtitle")
     window.con_depth_preview.setWordWrap(True)
     preview_layout.addWidget(window.con_depth_preview)
+
     window.package_table = QTableWidget(0, 5)
     window.package_table.setObjectName("consolidationTable")
     window.package_table.setMinimumWidth(0)
@@ -233,30 +313,30 @@ def build_consolidation_page(window: Any) -> QWidget:
     )
     window.package_table.setAlternatingRowColors(True)
     window.package_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-    window.package_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-    window.package_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+    window.package_table.verticalHeader().setVisible(False)
+    window.package_table.horizontalHeader().setSectionResizeMode(
+        0, QHeaderView.ResizeMode.ResizeToContents
+    )
+    window.package_table.horizontalHeader().setSectionResizeMode(
+        1, QHeaderView.ResizeMode.Stretch
+    )
     for column in (2, 3, 4):
         window.package_table.horizontalHeader().setSectionResizeMode(
             column, QHeaderView.ResizeMode.ResizeToContents
         )
     preview_layout.addWidget(window.package_table, 1)
     window.package_table.hide()
+
     window.con_preview_empty = QLabel(
-        "Clique em “Prévia da distribuição” para calcular a estimativa dos pacotes."
+        "Clique em “Atualizar prévia” para visualizar como os arquivos serão divididos."
     )
     window.con_preview_empty.setObjectName("consolidationEmpty")
     window.con_preview_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
     window.con_preview_empty.setWordWrap(True)
-    preview_layout.addWidget(window.con_preview_empty)
-    note = QLabel(
-        "💡 A prévia é uma estimativa. O resultado final pode variar levemente "
-        "de acordo com quebras de página e formatação."
-    )
-    note.setObjectName("subtitle")
-    note.setWordWrap(True)
-    preview_layout.addWidget(note)
+    preview_layout.addWidget(window.con_preview_empty, 1)
+
     splitter.addWidget(preview_card)
-    splitter.setSizes([650, 650])
+    splitter.setSizes([580, 660])
     layout.addWidget(splitter, 1)
 
     window.con_group.currentIndexChanged.connect(window._update_consolidation_summary)
@@ -266,4 +346,3 @@ def build_consolidation_page(window: Any) -> QWidget:
     window.con_hierarchy.toggled.connect(window._update_consolidation_summary)
     window.con_prefix.textChanged.connect(window._update_consolidation_summary)
     return page
-

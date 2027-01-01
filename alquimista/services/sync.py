@@ -12,6 +12,7 @@ from ..errors import AlquimistaError
 from ..models import (
     EntryStatus,
     KnowledgeDocumentMetadata,
+    KnowledgeSelection,
     ManifestEntry,
     ProjectConfig,
     SourceConfig,
@@ -120,6 +121,8 @@ class SyncPlan:
 class SyncOptions:
     delete_removed_files: bool = True
     auto_consolidate: bool = True
+    selected_document_keys: set[str] | None = None
+    update_project_selection: bool = False
 
 
 @dataclass(slots=True)
@@ -130,10 +133,11 @@ class SyncReport:
     applied_items: list[dict[str, Any]]
     failures: list[dict[str, str]]
     consolidated: bool
+    consolidation_result: dict[str, Any] | None = None
     generated_at: str = field(default_factory=now_iso)
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "scope": self.scope.value,
             "duration_seconds": self.duration_seconds,
             "summary": self.summary,
@@ -142,6 +146,9 @@ class SyncReport:
             "consolidated": self.consolidated,
             "generated_at": self.generated_at,
         }
+        if self.consolidation_result is not None:
+            payload["consolidation_result"] = self.consolidation_result
+        return payload
 
 
 SYNC_REPORT_NAME = "sync_report.json"
@@ -538,6 +545,43 @@ class IncrementalSyncService:
                 )
         return changes
 
+    def _sync_project_selection(self, items: list[SyncItemChange]) -> None:
+        """Keep project selections and source selected_page_ids aligned with applied sync items."""
+        sources_by_id = {source.id: source for source in self.project.sources}
+        existing_selections = {
+            sel.document_key: sel for sel in self.project.selections
+        }
+        for item in items:
+            source = sources_by_id.get(item.source_id)
+            if item.action == SyncItemAction.NEW:
+                if item.document_key not in existing_selections:
+                    new_sel = KnowledgeSelection(
+                        source_id=item.source_id,
+                        container_id=item.container_id,
+                        document_id=item.document_id,
+                        selected=True,
+                    )
+                    self.project.selections.append(new_sel)
+                    existing_selections[item.document_key] = new_sel
+                else:
+                    existing_selections[item.document_key].selected = True
+                if source is not None and item.document_id not in source.selected_page_ids:
+                    source.selected_page_ids.append(item.document_id)
+            elif item.action == SyncItemAction.REMOVED:
+                if item.document_key in existing_selections:
+                    self.project.selections = [
+                        sel
+                        for sel in self.project.selections
+                        if sel.document_key != item.document_key
+                    ]
+                    existing_selections.pop(item.document_key, None)
+                if source is not None:
+                    source.selected_page_ids = [
+                        pid
+                        for pid in source.selected_page_ids
+                        if pid not in {item.document_id, item.document_key}
+                    ]
+
     def apply_sync(
         self,
         plan: SyncPlan,
@@ -550,15 +594,25 @@ class IncrementalSyncService:
         options = options or SyncOptions()
         scoped_runtimes = self._get_scoped_runtimes(runtimes, plan.scope)
 
+        allowed_keys = options.selected_document_keys
+        selected_change_items = [
+            item
+            for item in plan.items
+            if allowed_keys is None or item.document_key in allowed_keys
+        ]
+
         keys_to_extract = {
             item.document_key
-            for item in plan.items
+            for item in selected_change_items
             if item.action in (SyncItemAction.NEW, SyncItemAction.UPDATED)
         }
+        planned_removals = [
+            item for item in selected_change_items if item.action == SyncItemAction.REMOVED
+        ]
 
         self.log(
             f"Iniciando sincronização incremental: {len(keys_to_extract)} itens a processar, "
-            f"{plan.removed_count} remoções planejadas."
+            f"{len(planned_removals)} remoções planejadas."
         )
 
         if keys_to_extract:
@@ -579,7 +633,7 @@ class IncrementalSyncService:
                     inventory_complete_containers=set(rt.inventory_complete_containers),
                     selected_documents=[],
                 )
-                for item in plan.items:
+                for item in selected_change_items:
                     if item.source_id == rt.source.id and item.action in (
                         SyncItemAction.NEW,
                         SyncItemAction.UPDATED,
@@ -624,10 +678,8 @@ class IncrementalSyncService:
         # Handle removals directly if there are any planned removals
         manifest = self.store.load()
         applied_removals = 0
-        if plan.removed_count > 0:
-            removed_keys = {
-                item.document_key for item in plan.items if item.action == SyncItemAction.REMOVED
-            }
+        removed_keys = {item.document_key for item in planned_removals}
+        if removed_keys:
             transaction = FileTransaction(self.output_dir)
             for entry in manifest.entries:
                 if entry.document_key in removed_keys:
@@ -642,12 +694,16 @@ class IncrementalSyncService:
             transaction.commit()
             self.store.save(manifest)
 
+        if options.update_project_selection:
+            self._sync_project_selection(selected_change_items)
+
         # Consolidate if requested and configured
         consolidated = False
+        consolidation_result: dict[str, Any] | None = None
         if options.auto_consolidate and getattr(self.project, "consolidation", None):
             try:
                 self.log("Atualizando consolidação de pacotes pós-sincronização...")
-                ConsolidationService(
+                consolidation_result = ConsolidationService(
                     project=self.project,
                     project_dir=self.project_dir,
                     token=self.token,
@@ -659,11 +715,23 @@ class IncrementalSyncService:
                 self.log(f"Aviso: Falha na auto-consolidação pós-sincronização: {exc}")
 
         duration = round(time.monotonic() - start_time, 2)
+        applied_new = sum(1 for it in selected_change_items if it.action == SyncItemAction.NEW)
+        applied_updated = sum(
+            1 for it in selected_change_items if it.action == SyncItemAction.UPDATED
+        )
+        skipped_count = sum(
+            1
+            for it in plan.items
+            if it.action in (SyncItemAction.NEW, SyncItemAction.UPDATED, SyncItemAction.REMOVED)
+            and allowed_keys is not None
+            and it.document_key not in allowed_keys
+        )
         summary = {
-            "new": plan.new_count,
-            "updated": plan.updated_count,
-            "removed": applied_removals if plan.removed_count > 0 else 0,
+            "new": applied_new,
+            "updated": applied_updated,
+            "removed": applied_removals if removed_keys else 0,
             "unchanged": plan.unchanged_count,
+            "skipped": skipped_count,
             "failures": len(plan.failures),
         }
 
@@ -678,10 +746,11 @@ class IncrementalSyncService:
                     "action": it.action.value,
                     "reason": it.reason,
                 }
-                for it in plan.items
+                for it in selected_change_items
             ],
             failures=plan.failures,
             consolidated=consolidated,
+            consolidation_result=consolidation_result,
         )
 
         # Save sync_report.json to output_dir

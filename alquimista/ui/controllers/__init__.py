@@ -42,6 +42,7 @@ from .source_controller import (
 )
 from .tree_controller import TreeController
 from .tree_loader_controller import TreeLoaderController
+from .workspace_controller import WorkspaceController
 
 __all__ = [
     "ComboDataProvider",
@@ -58,6 +59,7 @@ __all__ = [
     "TreeLoaderController",
     "WorkerFunction",
     "WorkerOperationController",
+    "WorkspaceController",
     "_connection_error_presentation",
     "build_source_snapshot",
     "build_source_snapshots",

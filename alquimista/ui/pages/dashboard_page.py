@@ -114,13 +114,9 @@ def build_dashboard_page(window: Any) -> QWidget:
 
     for cat_id, cat_name in CATEGORIES:
         btn = QPushButton(cat_name)
+        btn.setObjectName("categoryPill")
         btn.setCheckable(True)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn.setStyleSheet(
-            "QPushButton { border: 1px solid #334155; border-radius: 14px; padding: 5px 12px; background: #1E293B; color: #94A3B8; font-size: 9pt; font-weight: 600; }"
-            "QPushButton:checked { background: #3B82F6; color: #FFFFFF; border-color: #3B82F6; }"
-            "QPushButton:hover:!checked { background: #334155; color: #F1F5F9; }"
-        )
         if cat_id == "all":
             btn.setChecked(True)
         btn.clicked.connect(lambda _checked=False, c=cat_id: refresh_cards(c))

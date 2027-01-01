@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -17,114 +16,40 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..components import ResponsiveOutputControls, button, page_header
+from ..components import ResponsiveOutputControls, button, card, page_header
 
 
 def build_review_page(window: Any) -> QWidget:
     page, layout = page_header(
-        "Revisão final e pasta de saída",
-        "Revise suas escolhas, defina a pasta de saída e execute a operação.",
-        "🚀",
+        "Extração e pasta de saída",
+        "Defina onde os arquivos serão salvos, confira o resumo do projeto e acompanhe a execução em tempo real.",
+        "⚙",
     )
-
-    step_bar = QHBoxLayout()
-    step_bar.setSpacing(12)
-    for number, title, detail in [
-        ("1", "Revisão das escolhas", "Confira e edite suas configurações"),
-        ("2", "Pasta de saída", "Defina onde os arquivos serão salvos"),
-        ("3", "Confirmação e execução", "Revise os itens finais e execute a operação"),
-    ]:
-        badge = QLabel(number)
-        badge.setObjectName("consolidationStepNumber")
-        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        badge.setFixedSize(36, 36)
-        step_bar.addWidget(badge)
-        text = QVBoxLayout()
-        text.setSpacing(2)
-        title_label = QLabel(title)
-        title_label.setStyleSheet("font-weight: 700; font-size: 10.5pt;")
-        detail_label = QLabel(detail)
-        detail_label.setObjectName("subtitle")
-        text.addWidget(title_label)
-        text.addWidget(detail_label)
-        step_bar.addLayout(text, 1)
-        if number != "3":
-            line = QFrame()
-            line.setFrameShape(QFrame.Shape.HLine)
-            line.setObjectName("reviewStepLine")
-            step_bar.addWidget(line, 1)
-    layout.addLayout(step_bar)
 
     columns = QHBoxLayout()
     columns.setSpacing(14)
 
-    def step_card(number: str, title: str) -> tuple[QFrame, QVBoxLayout]:
-        frame = QFrame()
-        frame.setObjectName("reviewStepCard")
-        frame.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        frame_layout = QVBoxLayout(frame)
-        frame_layout.setContentsMargins(16, 16, 16, 16)
-        frame_layout.setSpacing(12)
-        header = QHBoxLayout()
-        badge = QLabel(number)
-        badge.setObjectName("consolidationStepNumber")
-        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        badge.setFixedSize(28, 28)
-        header.addWidget(badge)
-        heading = QLabel(title)
-        heading.setStyleSheet("font-size: 11pt; font-weight: 700;")
-        header.addWidget(heading)
-        header.addStretch()
-        frame_layout.addLayout(header)
-        return frame, frame_layout
+    # Left Column: Output folder (prominent) + Compact editable summary
+    left_col = QVBoxLayout()
+    left_col.setSpacing(12)
 
-    choices, choices_layout = step_card("1", "Revisão das escolhas")
-    window.review_values = {}
-    window.review_summary = QLabel()
-    window.review_summary.setVisible(False)
+    output_card, output_layout = card()
+    output_card.setObjectName("reviewStepCard")
+    output_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
+    output_layout.setContentsMargins(16, 14, 16, 14)
+    output_layout.setSpacing(10)
 
-    def review_row(icon: str, label: str, key: str, target: str) -> None:
-        row = QFrame()
-        row.setObjectName("reviewItem")
-        row_layout = QHBoxLayout(row)
-        row_layout.setContentsMargins(10, 8, 10, 8)
-        row_layout.setSpacing(10)
-        icon_label = QLabel(icon)
-        icon_label.setObjectName("reviewItemIcon")
-        icon_label.setStyleSheet("font-size: 13pt;")
-        row_layout.addWidget(icon_label)
-        text = QVBoxLayout()
-        text.setSpacing(2)
-        title_label = QLabel(label)
-        title_label.setStyleSheet("font-weight: 700; font-size: 9.5pt;")
-        value = QLabel("Pendente")
-        value.setObjectName("reviewItemValue")
-        value.setWordWrap(True)
-        text.addWidget(title_label)
-        text.addWidget(value)
-        row_layout.addLayout(text, 1)
-        row_layout.addWidget(
-            button("Editar", lambda _checked=False, page_key=target: window._show_page(page_key))
-        )
-        window.review_values[key] = value
-        choices_layout.addWidget(row)
+    output_title = QLabel("1. Pasta de destino")
+    output_title.setStyleSheet("font-size: 11pt; font-weight: 700;")
+    output_layout.addWidget(output_title)
 
-    review_row("📄", "Fonte", "source", "sources")
-    review_row("🔗", "Modo de acesso", "connection", "connection")
-    review_row("☑", "Seleção", "selection", "selection")
-    review_row("✍", "Formato", "format", "markdown")
-    review_row("📦", "Consolidação", "consolidation", "consolidation")
-    choices_note = QLabel(
-        "ⓘ  Deseja modificar alguma escolha? Use os botões ao lado para editar cada etapa."
+    output_hint = QLabel(
+        "Escolha a pasta onde ficarão os arquivos avulsos, o manifesto e os pacotes consolidados."
     )
-    choices_note.setObjectName("reviewInfo")
-    choices_note.setWordWrap(True)
-    choices_layout.addWidget(choices_note)
-    choices_layout.addWidget(window.review_summary)
-    columns.addWidget(choices, 1)
+    output_hint.setObjectName("subtitle")
+    output_hint.setWordWrap(True)
+    output_layout.addWidget(output_hint)
 
-    output, output_layout = step_card("2", "Pasta de saída")
-    output_layout.addWidget(QLabel("Onde deseja salvar os arquivos?"))
     window.output_dir = QLineEdit()
     window.output_dir.setAccessibleName("Pasta onde os arquivos serão salvos")
     window.output_dir.setPlaceholderText("Escolha uma pasta no computador")
@@ -137,102 +62,152 @@ def build_review_page(window: Any) -> QWidget:
         ],
     )
     output_layout.addWidget(window.output_controls)
+
     window.output_path_status = QLabel()
+    window.output_path_status.setObjectName("subtitle")
     window.output_path_status.setWordWrap(True)
     output_layout.addWidget(window.output_path_status)
-    window.output_subfolder = QCheckBox("Criar uma subpasta para esta execução")
+
+    window.output_subfolder = QCheckBox("Criar uma subpasta com o nome do projeto")
     window.output_subfolder.setChecked(True)
     window.output_subfolder.toggled.connect(window._update_output_preview)
     output_layout.addWidget(window.output_subfolder)
-    structure_title = QLabel("Estrutura prevista")
-    structure_title.setStyleSheet("font-weight: 700;")
+
+    structure_title = QLabel("Estrutura de pastas que será criada")
+    structure_title.setStyleSheet("font-weight: 600; font-size: 9pt;")
     output_layout.addWidget(structure_title)
+
     window.output_structure = QLabel()
     window.output_structure.setObjectName("outputStructure")
     window.output_structure.setWordWrap(True)
     output_layout.addWidget(window.output_structure)
-    output_note = QLabel(
-        "ⓘ  Os arquivos serão organizados conforme a estrutura acima na pasta selecionada."
-    )
-    output_note.setObjectName("reviewInfo")
-    output_note.setWordWrap(True)
-    output_layout.addWidget(output_note)
-    output_layout.addStretch()
-    columns.addWidget(output, 1)
+    left_col.addWidget(output_card)
 
-    execution, execution_layout = step_card("3", "Confirmação e execução")
-    execution_layout.addWidget(QLabel("Resumo da operação"))
-    operation_summary = QFrame()
-    operation_summary.setObjectName("reviewOperationSummary")
-    operation_summary_layout = QVBoxLayout(operation_summary)
-    operation_summary_layout.setContentsMargins(12, 8, 12, 8)
-    operation_summary_layout.setSpacing(6)
-    for key, title in [
-        ("source", "Fonte"),
-        ("connection", "Modo de acesso"),
-        ("selection", "Seleção"),
-        ("format", "Formato"),
-        ("consolidation", "Consolidação"),
-        ("output", "Pasta de saída"),
-    ]:
-        row = QHBoxLayout()
-        status = QLabel("✓")
-        status.setObjectName("reviewStatusIcon")
-        row.addWidget(status)
-        row.addWidget(QLabel(title), 1)
-        value = QLabel("—")
-        value.setObjectName("reviewOperationValue")
+    # Compact editable summary card
+    choices_card, choices_layout = card()
+    choices_card.setObjectName("reviewStepCard")
+    choices_layout.setContentsMargins(16, 14, 16, 14)
+    choices_layout.setSpacing(8)
+
+    choices_title = QLabel("2. Resumo das configurações")
+    choices_title.setStyleSheet("font-size: 11pt; font-weight: 700;")
+    choices_layout.addWidget(choices_title)
+
+    window.review_values = {}
+    window.review_summary = QLabel()
+    window.review_summary.setVisible(False)
+
+    def review_row(label: str, key: str, target: str) -> None:
+        row = QFrame()
+        row.setObjectName("reviewItem")
+        row_layout = QHBoxLayout(row)
+        row_layout.setContentsMargins(8, 6, 8, 6)
+        row_layout.setSpacing(10)
+        text = QVBoxLayout()
+        text.setSpacing(1)
+        title_label = QLabel(label)
+        title_label.setStyleSheet("font-weight: 600; font-size: 9pt;")
+        value = QLabel("Pendente")
+        value.setObjectName("reviewItemValue")
         value.setWordWrap(True)
-        row.addWidget(value, 2)
-        operation_summary_layout.addLayout(row)
-        window.review_values.setdefault(f"operation_{key}", value)
-    execution_layout.addWidget(operation_summary)
-    operation_label = QLabel("Operação escolhida")
-    operation_label.setStyleSheet("font-weight: 700;")
-    execution_layout.addWidget(operation_label)
+        text.addWidget(title_label)
+        text.addWidget(value)
+        row_layout.addLayout(text, 1)
+        row_layout.addWidget(
+            button("Editar", lambda _checked=False, page_key=target: window._show_page(page_key))
+        )
+        window.review_values[key] = value
+        # Keep compatibility aliases used by MainWindow._refresh_review
+        window.review_values[f"operation_{key}"] = value
+        choices_layout.addWidget(row)
+
+    review_row("Fonte", "source", "sources")
+    review_row("Modo de acesso", "connection", "connection")
+    review_row("Seleção", "selection", "selection")
+    review_row("Formato Markdown", "format", "markdown")
+    review_row("Consolidação", "consolidation", "consolidation")
+    # Compatibility placeholder for operation_output updated by _refresh_review
+    hidden_output_value = QLabel("—")
+    hidden_output_value.setVisible(False)
+    window.review_values["operation_output"] = hidden_output_value
+    choices_layout.addWidget(hidden_output_value)
+    choices_layout.addWidget(window.review_summary)
+    choices_layout.addStretch()
+    left_col.addWidget(choices_card, 1)
+
+    columns.addLayout(left_col, 1)
+
+    # Right Column: Execution controls + Live progress & log
+    exec_card, exec_layout = card()
+    exec_card.setObjectName("reviewStepCard")
+    exec_layout.setContentsMargins(16, 14, 16, 14)
+    exec_layout.setSpacing(10)
+
+    exec_title = QLabel("3. Execução e acompanhamento")
+    exec_title.setStyleSheet("font-size: 11pt; font-weight: 700;")
+    exec_layout.addWidget(exec_title)
+
+    operation_label = QLabel("O que deseja executar?")
+    operation_label.setStyleSheet("font-weight: 600; font-size: 9pt;")
+    exec_layout.addWidget(operation_label)
+
     window.execution_mode = QComboBox()
     window.execution_mode.setAccessibleName("Tipo de operação")
     window.execution_mode.addItem("Extrair e consolidar", "complete")
     window.execution_mode.addItem("Somente extrair páginas", "extract")
     window.execution_mode.addItem("Somente consolidar arquivos já extraídos", "consolidate")
     window.execution_mode.currentIndexChanged.connect(window._update_execution_mode_help)
-    execution_layout.addWidget(window.execution_mode)
+    exec_layout.addWidget(window.execution_mode)
+
     window.execution_mode_help = QLabel()
     window.execution_mode_help.setObjectName("subtitle")
     window.execution_mode_help.setWordWrap(True)
-    execution_layout.addWidget(window.execution_mode_help)
-    window.progress = QProgressBar()
-    window.progress.setRange(0, 100)
-    execution_layout.addWidget(window.progress)
-    window.progress_label = QLabel("Pronto para executar.")
-    window.progress_label.setObjectName("subtitle")
-    execution_layout.addWidget(window.progress_label)
+    exec_layout.addWidget(window.execution_mode_help)
+
     action_row = QHBoxLayout()
-    window.cancel_button = button("⏹ Cancelar", window.cancel_operation, danger=True)
+    action_row.setSpacing(8)
+    action_row.addWidget(
+        button("Executar operação escolhida", window.execute_selected_operation, primary=True)
+    )
+    window.cancel_button = button("Cancelar", window.cancel_operation, danger=True)
     window.cancel_button.setEnabled(False)
     action_row.addWidget(window.cancel_button)
-    action_row.addWidget(
-        button("🚀 Executar operação escolhida", window.execute_selected_operation, primary=True)
-    )
-    execution_layout.addLayout(action_row)
+    action_row.addStretch()
+    exec_layout.addLayout(action_row)
+
+    window.progress = QProgressBar()
+    window.progress.setRange(0, 100)
+    exec_layout.addWidget(window.progress)
+
+    window.progress_label = QLabel("Pronto para executar.")
+    window.progress_label.setObjectName("subtitle")
+    exec_layout.addWidget(window.progress_label)
+
+    log_header = QHBoxLayout()
+    log_title = QLabel("Log em tempo real")
+    log_title.setStyleSheet("font-weight: 600; font-size: 9pt;")
+    log_header.addWidget(log_title)
+    log_header.addStretch()
+    log_header.addWidget(button("Limpar", lambda: window.log_text.clear()))
+    exec_layout.addLayout(log_header)
+
     window.log_text = QTextEdit()
     window.log_text.setObjectName("logTerminal")
     window.log_text.setReadOnly(True)
-    window.log_text.setVisible(False)
-    execution_layout.addWidget(window.log_text)
-    columns.addWidget(execution, 1)
+    window.log_text.setPlaceholderText(
+        "Clique em 'Executar operação escolhida' para acompanhar cada página baixada e cada pacote consolidado aqui."
+    )
+    exec_layout.addWidget(window.log_text, 1)
+
+    columns.addWidget(exec_card, 1)
     layout.addLayout(columns, 1)
 
     footer = QHBoxLayout()
-    footer_note = QLabel(
-        "ⓘ  Ao executar, não será possível desfazer a operação. Certifique-se de que as escolhas estão corretas."
-    )
-    footer_note.setObjectName("reviewInfo")
-    footer_note.setWordWrap(True)
-    footer.addWidget(footer_note, 1)
     footer.addWidget(button("← Voltar para Consolidação", lambda: window._show_page("consolidation")))
+    footer.addStretch()
+    footer.addWidget(button("Ir para Central de Sincronização →", lambda: window._show_page("sync")))
     layout.addLayout(footer)
+
     window._update_output_preview()
     window._update_execution_mode_help()
     return page
-

@@ -275,3 +275,28 @@ def test_lazy_root_snapshot_never_marks_inventory_complete() -> None:
     )[0]
 
     assert runtime.inventory_complete_containers == set()
+
+
+def test_workspace_controller_remembers_project_and_routes_to_sync(tmp_path) -> None:
+    from PySide6.QtCore import QSettings
+
+    from alquimista.models import ProjectConfig, SourceConfig
+    from alquimista.ui.controllers.workspace_controller import WorkspaceController
+
+    settings = QSettings(str(tmp_path / "ws.ini"), QSettings.Format.IniFormat)
+    controller = WorkspaceController(settings)
+    assert controller.last_project_path() is None
+
+    proj_file = tmp_path / "meu_projeto.json"
+    proj_file.write_text("{}", encoding="utf-8")
+    controller.remember_project_path(proj_file)
+    assert controller.last_project_path() == proj_file.resolve()
+
+    empty_project = ProjectConfig(project_name="Vazio", sources=[])
+    assert controller.default_page_for_project(empty_project) == "dashboard"
+
+    configured_project = ProjectConfig(
+        project_name="Confluence",
+        sources=[SourceConfig(name="Docs", base_url="https://docs.example.com")],
+    )
+    assert controller.default_page_for_project(configured_project) == "sync"

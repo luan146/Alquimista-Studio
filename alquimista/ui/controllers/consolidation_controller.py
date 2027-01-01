@@ -112,6 +112,21 @@ class ConsolidationController:
             )
         self.update_summary(sources, trees, last_preview)
 
+    def apply_preset(
+        self,
+        preset_name: str,
+        current_options: ConsolidationOptions,
+        sources: list[SourceConfig],
+        trees: dict[str, Any],
+        last_preview: list[dict[str, Any]],
+    ) -> ConsolidationOptions:
+        """Apply a named consolidation preset while preserving output_subdir and prefix."""
+        preset = ConsolidationOptions.preset(preset_name)
+        preset.output_subdir = current_options.output_subdir
+        preset.filename_prefix = current_options.filename_prefix
+        self.sync_ui(preset, sources, trees, last_preview)
+        return preset
+
     def sync_controls(
         self, current_options: ConsolidationOptions
     ) -> ConsolidationOptions:
@@ -343,9 +358,13 @@ class ConsolidationController:
             summary["packages"] += 1
             summary["pages"] += int(item.get("pages", 0))
             summary["characters"] += int(item.get("characters", 0))
+            summary["words"] = summary.get("words", 0) + int(item.get("words", 0))
             total_pages += int(item.get("pages", 0))
             total_chars += int(item.get("characters", 0))
             oversized += int(bool(item.get("oversized")))
+
+        total_words = sum(int(item.get("words", 0)) for item in preview)
+        notebooklm_warnings = sum(int(bool(item.get("notebooklm_warning"))) for item in preview)
 
         if self.package_table is not None:
             self.package_table.setRowCount(len(groups))
@@ -387,11 +406,20 @@ class ConsolidationController:
         if self.preview_empty_widget is not None:
             self.preview_empty_widget.setVisible(not bool(groups))
         if self.preview_status_label is not None:
-            if oversized:
+            words_fmt = f"{total_words:,}".replace(",", ".")
+            if notebooklm_warnings:
+                self.preview_status_label.setText(
+                    f"Atenção: {notebooklm_warnings} pacote(s) próximos/acima do limite de 500k palavras do NotebookLM ({words_fmt} palavras no total)"
+                )
+            elif oversized:
                 self.preview_status_label.setText(
                     translate_text(
                         "⚠  Prévia atualizada · {count} pacote(s) acima do limite"
                     ).format(count=oversized)
+                )
+            elif total_words:
+                self.preview_status_label.setText(
+                    f"Prévia atualizada · ~{words_fmt} palavras no total (limite NotebookLM: 500k/fonte)"
                 )
             else:
                 self.preview_status_label.setText(

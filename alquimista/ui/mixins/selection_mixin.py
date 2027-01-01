@@ -274,11 +274,22 @@ class SelectionMixin:
             checked = sum(item.checkState(0) == Qt.CheckState.Checked for item in leaves)
             total = len(leaves)
         visible = sum(not item.isHidden() for item in leaves)
-        self.selection_count.setText(
-            translate_text(
-                "… {checked} de {total} páginas carregadas selecionadas · {visible} visíveis"
-            ).format(checked=checked, total=total, visible=visible)
+        selected_downloaded = sum(
+            1
+            for item in leaves
+            if item.checkState(0) == Qt.CheckState.Checked
+            and item.data(0, Qt.ItemDataRole.UserRole + 2) == "downloaded"
         )
+        selected_rendered = sum(
+            1 for item in leaves if item.checkState(0) == Qt.CheckState.Checked
+        )
+        selected_new = max(0, selected_rendered - selected_downloaded)
+        base_text = translate_text(
+            "… {checked} de {total} páginas carregadas selecionadas · {visible} visíveis"
+        ).format(checked=checked, total=total, visible=visible)
+        if selected_rendered > 0:
+            base_text += f" · {selected_downloaded} já baixadas · {selected_new} novas"
+        self.selection_count.setText(base_text)
         self._update_extraction_summary()
 
 
@@ -367,6 +378,8 @@ class SelectionMixin:
                 ancestors = ancestors[ancestor_ids.index(root_id) + 1 :]
             return ancestors
 
+        manifest_status_by_key = self._load_manifest_status_map()
+
         for page in pages:
             page_id = str(page.get("id") or "")
             if not page_id:
@@ -388,7 +401,19 @@ class SelectionMixin:
             selected = self.selection_store.is_selected(
                 source.id, page_container_id, page_id
             )
-            state_text = "Selecionada" if selected else "Nao extraida"
+            doc_key = f"{source.id}:{page_container_id}:{page_id}"
+            manifest_state = manifest_status_by_key.get(
+                doc_key,
+                manifest_status_by_key.get(f"{source.id}::{page_id}", "not_downloaded"),
+            )
+            if manifest_state == "downloaded":
+                state_text = "Baixada"
+            elif manifest_state == "removed":
+                state_text = "Removida"
+            elif manifest_state == "failed":
+                state_text = "Falhou"
+            else:
+                state_text = "Selecionada" if selected else "Não baixada"
             item = SortableTreeItem(
                 [
                     title,
@@ -419,6 +444,7 @@ class SelectionMixin:
             item.setData(0, VisibilityBadgeDelegate.DOCUMENT_ROLE, page_id)
             item.setData(0, Qt.ItemDataRole.UserRole, source.id)
             item.setData(0, Qt.ItemDataRole.UserRole + 1, page_container_id)
+            item.setData(0, Qt.ItemDataRole.UserRole + 2, manifest_state)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(
                 0,
@@ -567,23 +593,22 @@ class SelectionMixin:
         self._selection_changing = True
         try:
             blocker = QSignalBlocker(self.selection_tree)
-            if item is not None and item.data(0, VisibilityBadgeDelegate.DOCUMENT_ROLE):
-                if item.childCount():
-                    target = (
-                        Qt.CheckState.Unchecked
-                        if item.checkState(0) == Qt.CheckState.Unchecked
-                        else Qt.CheckState.Checked
+            if item is not None and item.childCount():
+                target = (
+                    Qt.CheckState.Unchecked
+                    if item.checkState(0) == Qt.CheckState.Unchecked
+                    else Qt.CheckState.Checked
+                )
+                stack = [item.child(index) for index in range(item.childCount())]
+                while stack:
+                    child = stack.pop()
+                    if child is None:
+                        continue
+                    if child.data(0, VisibilityBadgeDelegate.DOCUMENT_ROLE):
+                        child.setCheckState(0, target)
+                    stack.extend(
+                        child.child(index) for index in range(child.childCount())
                     )
-                    stack = [item.child(index) for index in range(item.childCount())]
-                    while stack:
-                        child = stack.pop()
-                        if child is None:
-                            continue
-                        if child.data(0, VisibilityBadgeDelegate.DOCUMENT_ROLE):
-                            child.setCheckState(0, target)
-                        stack.extend(
-                            child.child(index) for index in range(child.childCount())
-                        )
             self._recompute_parent_check_states()
             del blocker
             self._apply_selection_state()
@@ -608,6 +633,43 @@ class SelectionMixin:
                 )
         self._commit_selection_store(store)
 
+    def _load_manifest_status_map(self) -> dict[str, str]:
+        """Read manifest entries once to annotate tree items with download state."""
+        try:
+            from pathlib import Path
+
+            from ...models import EntryStatus
+            from ...storage import MANIFEST_NAME, ManifestStore
+
+            project_dir = self._project_dir()  # type: ignore[attr-defined]
+            output_dir = Path(self.project.output_dir)
+            base_dir = (
+                output_dir if output_dir.is_absolute() else project_dir / output_dir
+            ).resolve()
+            manifest_path = base_dir / MANIFEST_NAME
+            if not manifest_path.is_file():
+                return {}
+            manifest = ManifestStore(manifest_path, self.project).load()
+        except Exception:
+            return {}
+
+        status_map: dict[str, str] = {}
+        for entry in manifest.entries:
+            if entry.status == EntryStatus.REMOVED or not entry.active:
+                state = "removed"
+            elif entry.status == EntryStatus.FAILED:
+                state = "failed"
+            else:
+                state = "downloaded"
+            if entry.document_key:
+                status_map[entry.document_key] = state
+            cid = str(entry.container_id or entry.space_key or "")
+            did = str(entry.document_id or entry.page_id or "")
+            if entry.source_id and did:
+                status_map[f"{entry.source_id}:{cid}:{did}"] = state
+                status_map[f"{entry.source_id}::{did}"] = state
+        return status_map
+
     def _filter_selection(self, *_args: Any) -> None:
         query = self.selection_search.text().strip().casefold()
         mode = str(self.selection_filter.currentData() or "all")
@@ -621,8 +683,13 @@ class SelectionMixin:
             visibility_kind = str(
                 item.data(0, VisibilityBadgeDelegate.VISIBILITY_KIND_ROLE) or "unknown"
             )
+            manifest_state = str(
+                item.data(0, Qt.ItemDataRole.UserRole + 2) or "not_downloaded"
+            )
             state_match = (
                 mode == "all"
+                or (mode == "downloaded" and manifest_state == "downloaded")
+                or (mode == "not_downloaded" and manifest_state != "downloaded")
                 or (mode == "selected" and item.checkState(0) == Qt.CheckState.Checked)
                 or (mode == "unselected" and item.checkState(0) != Qt.CheckState.Checked)
                 or (mode == "public" and visibility_kind == "public")

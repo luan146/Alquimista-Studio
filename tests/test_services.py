@@ -522,3 +522,116 @@ def test_colliding_group_names_generate_distinct_packages(tmp_path: Path) -> Non
     assert result["packages"] == 2
     assert len(package_files) == 2
     assert len({item["filename"].casefold() for item in index["packages"]}) == 2
+
+
+def test_consolidation_skips_preserved_after_error_without_markdown_path(tmp_path: Path) -> None:
+    source = SourceConfig(id="s1")
+    project = ProjectConfig(output_dir="base", sources=[source])
+    base = tmp_path / "base"
+    relative = Path("pages") / "ok.md"
+    (base / "pages").mkdir(parents=True)
+    (base / relative).write_text("# Página válida\n\nConteúdo.\n", encoding="utf-8")
+
+    entries = [
+        ManifestEntry(
+            source_id="s1",
+            page_id="1",
+            document_key="s1:1",
+            title="Válida",
+            path=["Manual", "Válida"],
+            markdown_path=relative.as_posix(),
+            status=EntryStatus.NEW,
+        ),
+        ManifestEntry(
+            source_id="s1",
+            page_id="2",
+            document_key="s1:2",
+            title="Sem arquivo",
+            path=["Manual", "Sem arquivo"],
+            markdown_path="",
+            status=EntryStatus.PRESERVED_AFTER_ERROR,
+            error_message="HTTP 404",
+        ),
+    ]
+    ManifestStore(base / "manifesto_alquimista.json", project).save(
+        ManifestDocument(
+            project_id=project.project_id,
+            project_name=project.project_name,
+            entries=entries,
+        )
+    )
+
+    result = ConsolidationService(project, tmp_path).run()
+    assert result["pages"] == 1
+    assert result["packages"] >= 1
+
+
+def test_extraction_repeated_failure_without_previous_file_stays_failed(tmp_path: Path) -> None:
+    source = SourceConfig(id="s1", name="Confluence")
+    project = ProjectConfig(output_dir="base", sources=[source])
+    project.extraction.preserve_previous_on_error = True
+    base = tmp_path / "base"
+    existing_rel = Path("pages") / "preserved.md"
+    (base / "pages").mkdir(parents=True)
+    (base / existing_rel).write_text("# Preservada\n", encoding="utf-8")
+
+    service = ExtractionService(project, [], tmp_path)
+    runtime = SourceRuntime(
+        source=source,
+        root={},
+        pages_by_id={},
+        selected_page_ids=[],
+    )
+
+    current: dict[str, ManifestEntry] = {}
+    failures: dict[str, dict[str, str]] = {}
+    counters: Counter[str] = Counter()
+
+    old_failed = ManifestEntry(
+        source_id="s1",
+        page_id="1",
+        document_key="s1:1",
+        title="Sem arquivo",
+        markdown_path="",
+        status=EntryStatus.FAILED,
+    )
+    service._record_failure(
+        runtime=runtime,
+        summary={"id": "1", "title": "Sem arquivo"},
+        key="s1:1",
+        container_id="DOC",
+        document_id="1",
+        old=old_failed,
+        exc=RuntimeError("HTTP 404"),
+        collected_at="2026-11-25T20:00:00-03:00",
+        current=current,
+        failures=failures,
+        counters=counters,
+    )
+
+    old_valid = ManifestEntry(
+        source_id="s1",
+        page_id="2",
+        document_key="s1:2",
+        title="Preservada",
+        markdown_path=existing_rel.as_posix(),
+        status=EntryStatus.NEW,
+    )
+    service._record_failure(
+        runtime=runtime,
+        summary={"id": "2", "title": "Preservada"},
+        key="s1:2",
+        container_id="DOC",
+        document_id="2",
+        old=old_valid,
+        exc=RuntimeError("HTTP 500"),
+        collected_at="2026-11-25T20:00:00-03:00",
+        current=current,
+        failures=failures,
+        counters=counters,
+    )
+
+    assert current["s1:1"].status == EntryStatus.FAILED
+    assert current["s1:1"].markdown_path == ""
+    assert current["s1:2"].status == EntryStatus.PRESERVED_AFTER_ERROR
+    assert current["s1:2"].markdown_path == existing_rel.as_posix()

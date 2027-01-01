@@ -170,6 +170,16 @@ def build_sources_page(window: Any) -> QWidget:
         window.sources_empty_label.setWordWrap(True)
         listing_layout.addWidget(window.sources_empty_label)
         layout.addWidget(listing, 1)
+
+        nav_footer = QHBoxLayout()
+        nav_footer.addWidget(
+            button("+ Escolher plataforma no catálogo", lambda: window._show_page("dashboard"))
+        )
+        nav_footer.addStretch()
+        nav_footer.addWidget(
+            button("Próximo: Conexão e login →", lambda: window._show_page("connection"), primary=True)
+        )
+        layout.addLayout(nav_footer)
         return page
 
 

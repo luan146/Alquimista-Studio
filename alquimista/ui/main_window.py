@@ -53,7 +53,9 @@ from ..storage import MANIFEST_NAME
 from .components import (
     APP_TITLE,
     NAV_ICON_INDEX,
+    NAV_SECTION_HEADERS,
     NAVIGATION,
+    PRIMARY_NAV_KEYS,
     AlchemistIconAtlas,
     HorizontalScrollArea,
     ResponsiveOutputControls,
@@ -72,6 +74,7 @@ from .controllers import (
     TreeController,
     TreeLoaderController,
     WorkerOperationController,
+    WorkspaceController,
     execute_selected_operation,
     load_project_file,
     prepare_runtimes,
@@ -97,12 +100,14 @@ from .mixins.source_mixin import SourceMixin
 from .pages.connection_page import build_connection_page
 from .pages.consolidation_page import build_consolidation_page
 from .pages.dashboard_page import build_dashboard_page
+from .pages.export_page import build_export_page, refresh_export_page
 from .pages.extraction_page import build_extraction_page
 from .pages.markdown_page import build_markdown_page
 from .pages.results_page import build_results_page
 from .pages.review_page import build_review_page
 from .pages.selection_page import build_selection_page
 from .pages.sources_page import build_sources_page
+from .pages.sync_page import build_sync_page, refresh_sync_hub
 from .state import MainWindowState
 from .theme import apply_theme
 from .tree_models import (
@@ -154,6 +159,7 @@ class MainWindow(ConnectionMixin, SourceMixin, SelectionMixin, QMainWindow):
             )
         self.i18n.language_changed.connect(self._language_changed)
         self.ui_settings = self.i18n.settings
+        self.workspace_controller = WorkspaceController(self.ui_settings)
         self._loading_source_form = False
         self._page_render_limits: dict[tuple[str, str], int] = {}
         self._selection_render_limits: dict[tuple[str, str], int] = {}
@@ -350,19 +356,56 @@ class MainWindow(ConnectionMixin, SourceMixin, SelectionMixin, QMainWindow):
         tagline.setObjectName("subtitle")
         side.addWidget(tagline)
         side.addSpacing(18)
+        advanced_container = QWidget()
+        advanced_layout = QVBoxLayout(advanced_container)
+        advanced_layout.setContentsMargins(0, 2, 0, 0)
+        advanced_layout.setSpacing(2)
+        advanced_container.setVisible(False)
+        self.sidebar_advanced_container = advanced_container
+
         for key, label in NAVIGATION:
+            section_title = NAV_SECTION_HEADERS.get(key)
+            if section_title:
+                if key != "sources":
+                    side.addSpacing(10)
+                sec_lbl = QLabel(section_title)
+                sec_lbl.setObjectName("subtitle")
+                sec_lbl.setStyleSheet(
+                    "font-size: 8pt; font-weight: 700; letter-spacing: 0.6px; padding: 2px 6px;"
+                )
+                side.addWidget(sec_lbl)
             nav = QPushButton(label)
             nav.setObjectName("navButton")
             nav.setIcon(
-                AlchemistIconAtlas.icon(NAV_ICON_INDEX.get(key, 15), 22)
+                AlchemistIconAtlas.icon(NAV_ICON_INDEX.get(key, 15), 20)
             )
-            nav.setIconSize(QSize(22, 22))
+            nav.setIconSize(QSize(20, 20))
             nav.setCheckable(True)
             nav.clicked.connect(
                 lambda _checked=False, name=key: self._show_page(name)
             )
             self.nav_buttons[key] = nav
-            side.addWidget(nav)
+            if key in PRIMARY_NAV_KEYS:
+                side.addWidget(nav)
+            else:
+                advanced_layout.addWidget(nav)
+
+        side.addSpacing(10)
+        self.sidebar_advanced_toggle = QPushButton("Mais opções ▸")
+        self.sidebar_advanced_toggle.setObjectName("sidebarAdvancedToggle")
+        self.sidebar_advanced_toggle.setCheckable(True)
+        self.sidebar_advanced_toggle.setChecked(False)
+        self.sidebar_advanced_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        def _toggle_sidebar_advanced(checked: bool) -> None:
+            advanced_container.setVisible(checked)
+            self.sidebar_advanced_toggle.setText(
+                "Mais opções ▾" if checked else "Mais opções ▸"
+            )
+
+        self.sidebar_advanced_toggle.toggled.connect(_toggle_sidebar_advanced)
+        side.addWidget(self.sidebar_advanced_toggle)
+        side.addWidget(advanced_container)
         side.addStretch()
         self.project_badge = QLabel("● Projeto não salvo")
         self.project_badge.setObjectName("subtitle")
@@ -398,6 +441,8 @@ class MainWindow(ConnectionMixin, SourceMixin, SelectionMixin, QMainWindow):
 
         builders = {
             "dashboard": self._dashboard_page,
+            "export": self._export_page,
+            "sync": self._sync_page,
             "sources": self._sources_page,
             "connection": self._connection_page,
             "selection": self._selection_page,
@@ -511,6 +556,10 @@ class MainWindow(ConnectionMixin, SourceMixin, SelectionMixin, QMainWindow):
     def _on_nav_page_changed(self, key: str) -> None:
         if key == "dashboard":
             self._refresh_dashboard()
+        elif key == "export":
+            self.refresh_export_page()
+        elif key == "sync":
+            self.refresh_sync_hub()
         elif key == "selection":
             self._selection_go_back()
         elif key == "results":
@@ -529,6 +578,41 @@ class MainWindow(ConnectionMixin, SourceMixin, SelectionMixin, QMainWindow):
 
     def _dashboard_page(self) -> QWidget:
         return build_dashboard_page(self)
+
+    def _export_page(self) -> QWidget:
+        return build_export_page(self)
+
+    def refresh_export_page(self) -> None:
+        refresh_export_page(self)
+
+    def apply_export_grouping(self, grouping: str, depth: int = 1) -> None:
+        self.project.consolidation.grouping = grouping  # type: ignore[assignment]
+        self.project.consolidation.module_depth = max(1, min(10, int(depth)))
+        self._sync_consolidation_ui()
+        self.refresh_export_page()
+        self.mark_dirty()
+
+    def _export_output_dir_edited(self, text: str) -> None:
+        if hasattr(self, "output_dir") and self.output_dir.text() != text:
+            self.output_dir.setText(text)
+        self.project.output_dir = text.strip() or "saida_alquimista"
+        self.mark_dirty()
+
+    def _sync_page(self) -> QWidget:
+        return build_sync_page(self)
+
+    def refresh_sync_hub(self) -> None:
+        refresh_sync_hub(self)
+
+    def open_drive_publish_dialog(self) -> None:
+        from .dialogs.drive_publish_dialog import GoogleDrivePublishDialog
+
+        packages_dir = self.workspace_controller.resolve_packages_dir(
+            self.project, self._project_dir()
+        )
+        dialog = GoogleDrivePublishDialog(self, packages_dir, settings=self.ui_settings)
+        dialog.exec()
+        self.refresh_sync_hub()
 
     def _source_card_clicked(self, source_type: str) -> None:
         """Open the source editor and preselect the platform represented by the card."""
@@ -1293,6 +1377,39 @@ class MainWindow(ConnectionMixin, SourceMixin, SelectionMixin, QMainWindow):
         self._load_project_ui()
         self._show_page("dashboard")
 
+    def open_project_path(self, path: Path) -> bool:
+        try:
+            candidate_path = path.resolve()
+            candidate_project = load_project_file(candidate_path)
+            self.project_path = candidate_path
+            self.project = candidate_project
+            self.selection_store = SelectionStore.from_selections(
+                self.project.selections
+            )
+            self.trees.clear()
+            self.secrets.clear()
+            self.dirty = False
+            self.workspace_controller.remember_project_path(candidate_path)
+            self._load_project_ui()
+            self._show_page(
+                self.workspace_controller.default_page_for_project(self.project)
+            )
+            self._append_log(f"Projeto aberto: {self.project_path}")
+            return True
+        except Exception as exc:
+            QMessageBox.critical(
+                self, translate_text("Projeto inválido"), str(exc)
+            )
+            return False
+
+    def open_last_project(self) -> bool:
+        last_path = self.workspace_controller.last_project_path()
+        if last_path is None:
+            return False
+        if not self._confirm_discard():
+            return False
+        return self.open_project_path(last_path)
+
     def open_project(self) -> None:
         if not self._confirm_discard():
             return
@@ -1304,23 +1421,7 @@ class MainWindow(ConnectionMixin, SourceMixin, SelectionMixin, QMainWindow):
         )
         if not selected:
             return
-        try:
-            candidate_path = Path(selected).resolve()
-            candidate_project = load_project_file(candidate_path)
-            self.project_path = candidate_path
-            self.project = candidate_project
-            self.selection_store = SelectionStore.from_selections(
-                self.project.selections
-            )
-            self.trees.clear()
-            self.secrets.clear()
-            self.dirty = False
-            self._load_project_ui()
-            self._append_log(f"Projeto aberto: {self.project_path}")
-        except Exception as exc:
-            QMessageBox.critical(
-                self, translate_text("Projeto inválido"), str(exc)
-            )
+        self.open_project_path(Path(selected))
 
     def save_project(self) -> bool:
         if self.project_path is None:
@@ -1329,6 +1430,7 @@ class MainWindow(ConnectionMixin, SourceMixin, SelectionMixin, QMainWindow):
         try:
             self._sync_project_ui()
             save_project_file(self.project_path, self.project)
+            self.workspace_controller.remember_project_path(self.project_path)
             self.dirty = False
             self.project_badge.setText(
                 translate_text("● Salvo em {path}").format(
@@ -2131,6 +2233,17 @@ class MainWindow(ConnectionMixin, SourceMixin, SelectionMixin, QMainWindow):
                 self.project, worker_running=self.worker is not None
             )
 
+    def apply_consolidation_preset(self, preset_name: str) -> None:
+        if hasattr(self, "consolidation_controller"):
+            self.project.consolidation = self.consolidation_controller.apply_preset(
+                preset_name,
+                self.project.consolidation,
+                self.project.sources,
+                self.trees,
+                self.last_consolidation_preview,
+            )
+            self.mark_dirty()
+
     def _sync_consolidation_ui(self) -> None:
         if hasattr(self, "consolidation_controller"):
             self.consolidation_controller.sync_ui(
@@ -2217,10 +2330,22 @@ class MainWindow(ConnectionMixin, SourceMixin, SelectionMixin, QMainWindow):
         )
 
     def _start_worker(self, function: Any, done: Any) -> None:
+        if hasattr(self, "export_cancel_button"):
+            self.export_cancel_button.setEnabled(True)
+        if hasattr(self, "export_run_button"):
+            self.export_run_button.setEnabled(False)
+        if hasattr(self, "export_progress"):
+            self.export_progress.setValue(0)
+        if hasattr(self, "export_status_label"):
+            self.export_status_label.setText("Iniciando operação...")
         self.operation_controller.start(function, done)
 
     def _on_progress(self, done: int, total: int, item: str) -> None:
         self.operation_controller.on_progress(done, total, item)
+        if hasattr(self, "export_progress") and total > 0:
+            self.export_progress.setValue(int(done * 100 / total))
+        if hasattr(self, "export_status_label"):
+            self.export_status_label.setText(f"[{done}/{total}] {item}")
 
     def _append_log(self, message: str) -> None:
         self.operation_controller.append_log(message)
@@ -2230,6 +2355,10 @@ class MainWindow(ConnectionMixin, SourceMixin, SelectionMixin, QMainWindow):
 
     def _worker_finished(self) -> None:
         self.operation_controller.worker_finished()
+        if hasattr(self, "export_cancel_button"):
+            self.export_cancel_button.setEnabled(False)
+        if hasattr(self, "export_run_button"):
+            self.export_run_button.setEnabled(True)
 
     def cancel_operation(self) -> None:
         self.operation_controller.cancel()
@@ -2238,12 +2367,33 @@ class MainWindow(ConnectionMixin, SourceMixin, SelectionMixin, QMainWindow):
         self.last_result = result
         self.progress.setValue(100)
         self.progress_label.setText(translate_text("Operação concluída."))
+        if hasattr(self, "export_progress"):
+            self.export_progress.setValue(100)
+        drive_info = result.get("google_drive")
+        summary_msg = translate_text("Operação concluída com sucesso.")
+        if isinstance(drive_info, dict):
+            summary_msg = (
+                f"Concluído! {result.get('packages', 0)} pacote(s) gerados · "
+                f"Google Drive: +{drive_info.get('created', 0)} criado(s), "
+                f"~{drive_info.get('updated', 0)} atualizado(s), "
+                f"={drive_info.get('unchanged', 0)} inalterado(s)."
+            )
+        if hasattr(self, "export_status_label"):
+            self.export_status_label.setText(summary_msg)
         self._refresh_results()
-        self._show_page("results")
+        self.refresh_export_page()
+        self.refresh_sync_hub()
+        stay_on_export = (
+            hasattr(self, "pages")
+            and "export" in self.pages
+            and self.stack.currentWidget() is self.pages["export"]
+        )
+        if not stay_on_export:
+            self._show_page("results")
         QMessageBox.information(
             self,
             translate_text("Concluído"),
-            translate_text("Operação concluída com sucesso."),
+            summary_msg,
         )
 
     def _refresh_results(self) -> None:
@@ -2274,6 +2424,10 @@ class MainWindow(ConnectionMixin, SourceMixin, SelectionMixin, QMainWindow):
     def choose_output(self) -> None:
         def on_chosen(selected: str) -> None:
             self.output_dir.setText(selected)
+            if hasattr(self, "export_output_dir"):
+                self.export_output_dir.setText(selected)
+            self.project.output_dir = selected
+            self.refresh_export_page()
             self.mark_dirty()
 
         self.results_controller.choose_output(self, on_chosen)

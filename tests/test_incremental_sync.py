@@ -341,3 +341,117 @@ def test_sync_report_generation(sync_env):
     assert data["scope"] == "source"
     assert data["summary"]["new"] == 2
     assert "duration_seconds" in data
+
+
+def test_consolidation_presets():
+    from alquimista.models import ConsolidationOptions
+
+    nb = ConsolidationOptions.preset("notebooklm")
+    assert nb.grouping == "space"
+    assert nb.max_chars == 1_800_000
+    assert nb.clean_output is True
+
+    single = ConsolidationOptions.preset("single_file")
+    assert single.grouping == "single"
+
+    by_mod = ConsolidationOptions.preset("by_module")
+    assert by_mod.grouping == "source_module"
+
+    with pytest.raises(ValueError):
+        ConsolidationOptions.preset("inexistente")
+
+
+def test_sync_selective_apply_and_package_diff(sync_env):
+    service: IncrementalSyncService = sync_env["service"]
+    runtime: SourceRuntime = sync_env["runtime"]
+    connector: MockConnector = sync_env["connector"]
+    project: ProjectConfig = sync_env["project"]
+
+    # 1. Apply only doc1 from a plan that has doc1 and doc2 as NEW
+    plan1 = service.plan_sync([runtime], scope=SyncScope.SOURCE, target_source_id="src1")
+    doc1_key = next(it.document_key for it in plan1.items if it.document_id == "doc1")
+    report1 = service.apply_sync(
+        plan1,
+        [runtime],
+        options=SyncOptions(
+            selected_document_keys={doc1_key},
+            update_project_selection=True,
+            auto_consolidate=True,
+        ),
+    )
+    assert report1.summary["new"] == 1
+    assert report1.summary["skipped"] == 1
+    assert any(sel.document_key == doc1_key for sel in project.selections)
+    assert report1.consolidated is True
+    assert report1.consolidation_result is not None
+    assert report1.consolidation_result["package_diff_summary"]["new"] == 1
+    assert report1.consolidation_result["package_diff_summary"]["updated"] == 0
+
+    # 2. Re-consolidating without content changes marks package as unchanged
+    from alquimista.services.consolidation import ConsolidationService
+
+    res_same = ConsolidationService(project, sync_env["tmp_path"]).run()
+    assert res_same["package_diff_summary"]["unchanged"] == 1
+    assert res_same["package_diff_summary"]["updated"] == 0
+
+    # 3. Updating doc1 marks package as updated
+    connector.docs_meta["c1"][0].etag = "v2"
+    connector.doc_bodies["doc1"] = "<h1>Doc 1</h1><p>Conteúdo atualizado!</p>"
+    plan2 = service.plan_sync([runtime], scope=SyncScope.SOURCE, target_source_id="src1")
+    report2 = service.apply_sync(
+        plan2,
+        [runtime],
+        options=SyncOptions(selected_document_keys={doc1_key}, auto_consolidate=True),
+    )
+    assert report2.summary["updated"] == 1
+    assert report2.consolidation_result is not None
+    assert report2.consolidation_result["package_diff_summary"]["updated"] == 1
+    updated_pkg = report2.consolidation_result["package_changes"][0]
+    assert updated_pkg["status"] == "updated"
+    assert len(updated_pkg["content_hash"]) == 64
+    assert updated_pkg["words"] > 0
+    assert updated_pkg["notebooklm_warning"] is False
+
+
+def test_consolidation_natural_sort_and_word_count(tmp_path: Path):
+    from alquimista.models import ManifestDocument, ManifestEntry
+    from alquimista.services.consolidation import ConsolidationService
+    from alquimista.storage import MANIFEST_NAME, ManifestStore
+
+    out_dir = tmp_path / "out"
+    pages_dir = out_dir / "arquivos_soltos"
+    pages_dir.mkdir(parents=True)
+
+    titles = ["10. Relatorios", "2. Cadastro", "1. Introducao"]
+    entries = []
+    for idx, title in enumerate(titles, 1):
+        md_rel = f"arquivos_soltos/p{idx}.md"
+        (out_dir / md_rel).write_text(f"# {title}\n\nTexto com cinco palavras aqui.\n", encoding="utf-8")
+        entries.append(
+            ManifestEntry(
+                document_key=f"s1:c1:p{idx}",
+                source_id="s1",
+                source_name="Confluence",
+                space_key="c1",
+                page_id=f"p{idx}",
+                title=title,
+                path=["Raiz", title],
+                markdown_path=md_rel,
+                active=True,
+                selected=True,
+            )
+        )
+
+    project = ProjectConfig(project_name="NatSort", output_dir=str(out_dir))
+    project.consolidation.grouping = "single"
+    project.consolidation.sort_mode = "path"
+    store = ManifestStore(out_dir / MANIFEST_NAME, project)
+    store.save(ManifestDocument(project_name="NatSort", entries=entries))
+
+    service = ConsolidationService(project, tmp_path)
+    preview = service.preview()
+    assert len(preview) == 1
+    # Natural order: 1. Introducao (p3) -> 2. Cadastro (p2) -> 10. Relatorios (p1)
+    assert preview[0]["document_keys"] == ["s1:c1:p3", "s1:c1:p2", "s1:c1:p1"]
+    assert preview[0]["words"] > 0
+    assert preview[0]["notebooklm_warning"] is False

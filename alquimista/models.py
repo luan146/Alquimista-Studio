@@ -420,6 +420,48 @@ class ConsolidationOptions(Model):
             raise ValueError("A saída consolidada deve permanecer dentro da base.")
         return str(path)
 
+    @classmethod
+    def preset(cls, name: str) -> ConsolidationOptions:
+        """Return curated consolidation options for common destinations."""
+        presets: dict[str, dict[str, Any]] = {
+            "notebooklm": {
+                "grouping": "space",
+                "max_pages": 500,
+                "max_chars": 1_800_000,
+                "clean_output": True,
+                "include_package_header": True,
+                "include_package_index": True,
+                "include_source_links_in_index": True,
+                "include_ids_in_index": False,
+                "include_page_separator": True,
+                "include_hierarchy_headings": True,
+                "demote_page_headings": 1,
+                "sort_mode": "path",
+            },
+            "single_file": {
+                "grouping": "single",
+                "max_pages": 2_000,
+                "max_chars": 1_800_000,
+                "clean_output": True,
+                "include_package_header": True,
+                "include_package_index": True,
+                "include_page_separator": True,
+                "sort_mode": "path",
+            },
+            "by_module": {
+                "grouping": "source_module",
+                "max_pages": 100,
+                "max_chars": 1_500_000,
+                "clean_output": True,
+                "include_package_index": True,
+                "include_page_separator": True,
+                "sort_mode": "path",
+            },
+        }
+        if name not in presets:
+            raise ValueError(f"Predefinição de consolidação desconhecida: {name}")
+        return cls(**presets[name])
+
 
 class ProjectConfig(Model):
     schema_version: int = SCHEMA_VERSION

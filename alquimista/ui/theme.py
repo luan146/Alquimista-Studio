@@ -1,78 +1,84 @@
 from __future__ import annotations
 
-# Shared component dimensions, colors, and animation timings.
-SOURCE_CARD_MIN_HEIGHT = 218
-SOURCE_CARD_MAX_HEIGHT = 280
-BLUR_RADIUS_NORMAL = 14
-BLUR_RADIUS_HOVER = 16
-BLUR_RADIUS_CLICK = 24
-ANIMATION_DURATION_HOVER = 900
-ANIMATION_DURATION_CLICK = 280
-CARD_BACKGROUND = "#18283A"
-CARD_HOVER_BACKGROUND = "#20364A"
-SELECTED_BACKGROUND_GRADIENT_START = "#1B3F54"
-SELECTED_BACKGROUND_GRADIENT_END = "#112838"
-SELECTED_HOVER_GRADIENT_START = "#22516C"
-SELECTED_HOVER_GRADIENT_END = "#163347"
-ACCENT_COLOR = "#7FE4B5"
-TEXT_PRIMARY = "#F2F6FA"
-TEXT_SECONDARY = "#A7B5C4"
+# Shared component dimensions, colors, and animation timings (Linear / Raycast aesthetic).
+SOURCE_CARD_MIN_HEIGHT = 186
+SOURCE_CARD_MAX_HEIGHT = 236
+BLUR_RADIUS_NORMAL = 6
+BLUR_RADIUS_HOVER = 10
+BLUR_RADIUS_CLICK = 12
+ANIMATION_DURATION_HOVER = 180
+ANIMATION_DURATION_CLICK = 120
+CARD_BACKGROUND = "#13161C"
+CARD_HOVER_BACKGROUND = "#1A1E26"
+SELECTED_BACKGROUND_GRADIENT_START = "#1B2030"
+SELECTED_BACKGROUND_GRADIENT_END = "#151924"
+SELECTED_HOVER_GRADIENT_START = "#21273A"
+SELECTED_HOVER_GRADIENT_END = "#1A202E"
+ACCENT_COLOR = "#5E6AD2"
+TEXT_PRIMARY = "#F1F3F5"
+TEXT_SECONDARY = "#8A93A2"
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
 LIGHT = {
-    "window": "#F4F7FB",
+    "window": "#F7F8FA",
+    "sidebar": "#F1F3F6",
     "surface": "#FFFFFF",
-    "surface_alt": "#EEF3F8",
-    "text": "#17212B",
-    "muted": "#64748B",
-    "border": "#DCE5EE",
+    "surface_alt": "#EEF0F4",
+    "text": "#111318",
+    "muted": "#646C7A",
+    "border": "#E1E4EA",
+    "border_strong": "#C8CDD8",
     "primary": "#126E75",
     "primary_hover": "#0F5D63",
-    "accent": "#7057C7",
+    "accent": "#5E6AD2",
     "success": "#16845B",
     "warning": "#B7791F",
     "danger": "#C2414B",
 }
 
 DARK = {
-    "window": "#111820",
-    "surface": "#18222D",
-    "surface_alt": "#202D3A",
-    "text": "#EDF3F8",
-    "muted": "#A7B5C4",
-    "border": "#314252",
-    "primary": "#42B8BE",
-    "primary_hover": "#63CCD1",
-    "accent": "#A995F4",
-    "success": "#52C991",
-    "warning": "#E7B35A",
-    "danger": "#F17882",
+    "window": "#0C0E12",
+    "sidebar": "#090B0E",
+    "surface": "#13161C",
+    "surface_alt": "#1A1E26",
+    "text": "#F1F3F5",
+    "muted": "#8A93A2",
+    "border": "#232833",
+    "border_strong": "#333A4A",
+    "primary": "#5E6AD2",
+    "primary_hover": "#6E7BF2",
+    "accent": "#5E6AD2",
+    "success": "#3FB97C",
+    "warning": "#D99B38",
+    "danger": "#E05D63",
 }
 
 
 def stylesheet(colors: dict[str, str]) -> str:
     return f"""
     * {{
-        font-family: "Segoe UI", "Segoe UI Emoji";
-        font-size: 10pt;
+        font-family: "Segoe UI Variable", "Segoe UI", "Segoe UI Emoji";
+        font-size: 9.5pt;
         color: {colors["text"]};
     }}
     QMainWindow, QWidget#root {{
         background: {colors["window"]};
     }}
     QFrame#sidebar {{
-        background: {colors["surface"]};
+        background: {colors["sidebar"]};
         border-right: 1px solid {colors["border"]};
     }}
     QLabel#brand {{
-        font-size: 18pt;
+        font-size: 14pt;
         font-weight: 700;
-        color: {colors["primary"]};
+        letter-spacing: -0.3px;
+        color: {colors["text"]};
     }}
     QLabel#pageTitle {{
-        font-size: 20pt;
-        font-weight: 700;
+        font-size: 17pt;
+        font-weight: 600;
+        letter-spacing: -0.3px;
     }}
     QLabel#subtitle, QLabel[muted="true"] {{
         color: {colors["muted"]};
@@ -83,28 +89,28 @@ def stylesheet(colors: dict[str, str]) -> str:
     }}
     QFrame#connectionPanel {{
         background: {colors["surface"]};
-        border: 1px solid {colors["primary"]};
-        border-radius: 20px;
+        border: 1px solid {colors["border"]};
+        border-radius: 10px;
     }}
     QLabel#connectionIcon {{
         color: {colors["primary"]};
     }}
     QLabel#connectionLabel {{
-        color: {colors["primary"]};
+        color: {colors["text"]};
         font-weight: 700;
         font-size: 11pt;
     }}
     QLabel#connectionState {{
         color: {colors["primary"]};
         background: {colors["surface_alt"]};
-        border: 1px solid {colors["primary"]};
-        border-radius: 10px;
-        padding: 8px 16px;
+        border: 1px solid {colors["border"]};
+        border-radius: 8px;
+        padding: 8px 14px;
         font-weight: 600;
     }}
     QFrame#connectionSeparator {{
-        color: {colors["primary"]};
-        background: {colors["primary"]};
+        color: {colors["border"]};
+        background: {colors["border"]};
         max-height: 1px;
     }}
     QFrame#pageSummaryCard {{
@@ -114,23 +120,23 @@ def stylesheet(colors: dict[str, str]) -> str:
     QFrame#pageStat {{
         background: {colors["surface_alt"]};
         border: 1px solid {colors["border"]};
-        border-radius: 12px;
+        border-radius: 8px;
     }}
     QLabel#pageStatValue {{
         color: {colors["text"]};
     }}
     QFrame#pageTableCard {{
-        border: 1px solid {colors["primary"]};
-        border-radius: 18px;
+        border: 1px solid {colors["border"]};
+        border-radius: 10px;
     }}
     QFrame#selectionIntroCard {{
         background: {colors["surface"]};
-        border: 1px solid {colors["primary"]};
-        border-radius: 18px;
+        border: 1px solid {colors["border"]};
+        border-radius: 10px;
     }}
     QFrame#markdownPreviewCard {{
-        border: 1px solid {colors["primary"]};
-        border-radius: 16px;
+        border: 1px solid {colors["border"]};
+        border-radius: 10px;
     }}
     QFrame#markdownSection {{
         background: {colors["surface_alt"]};
@@ -172,12 +178,12 @@ def stylesheet(colors: dict[str, str]) -> str:
         font-weight: 600;
     }}
     QFrame#consolidationControlsCard, QFrame#consolidationPreviewCard {{
-        border-radius: 16px;
+        border-radius: 10px;
     }}
     QFrame#consolidationStep {{
         background: {colors["surface_alt"]};
         border: 1px solid {colors["border"]};
-        border-radius: 12px;
+        border-radius: 8px;
     }}
     QLabel#consolidationStepNumber {{
         background: {colors["primary"]};
@@ -187,8 +193,22 @@ def stylesheet(colors: dict[str, str]) -> str:
     }}
     QFrame#consolidationSummary {{
         background: {colors["surface_alt"]};
-        border: 1px solid {colors["primary"]};
-        border-radius: 10px;
+        border: 1px solid {colors["border"]};
+        border-radius: 8px;
+    }}
+    QFrame#syncStatCard {{
+        background: {colors["surface_alt"]};
+        border: 1px solid {colors["border"]};
+        border-radius: 8px;
+        padding: 8px;
+    }}
+    QLabel#syncScopeBadge {{
+        background: {colors["surface_alt"]};
+        color: {colors["primary"]};
+        border: 1px solid {colors["border"]};
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-weight: 600;
     }}
     QFrame#consolidationMetric {{
         background: {colors["surface_alt"]};
@@ -263,26 +283,28 @@ def stylesheet(colors: dict[str, str]) -> str:
     QFrame#card, QGroupBox {{
         background: {colors["surface"]};
         border: 1px solid {colors["border"]};
-        border-radius: 12px;
+        border-radius: 8px;
     }}
     QGroupBox {{
         margin-top: 12px;
-        padding: 18px 12px 12px 12px;
+        padding: 16px 12px 12px 12px;
         font-weight: 600;
     }}
     QGroupBox::title {{
         subcontrol-origin: margin;
         left: 12px;
         padding: 0 6px;
+        color: {colors["muted"]};
     }}
     QPushButton {{
         background: {colors["surface_alt"]};
         border: 1px solid {colors["border"]};
-        border-radius: 8px;
-        padding: 8px 13px;
+        border-radius: 7px;
+        padding: 6px 12px;
+        font-weight: 500;
     }}
     QPushButton:hover {{
-        border-color: {colors["primary"]};
+        border-color: {colors["border_strong"]};
         background: {colors["surface"]};
     }}
     QPushButton[primary="true"] {{
@@ -293,85 +315,185 @@ def stylesheet(colors: dict[str, str]) -> str:
     }}
     QPushButton[primary="true"]:hover {{
         background: {colors["primary_hover"]};
+        border-color: {colors["primary_hover"]};
     }}
     QPushButton[danger="true"] {{
         color: {colors["danger"]};
     }}
     QPushButton:disabled {{
         color: {colors["muted"]};
+        background: {colors["surface"]};
+        border-color: {colors["border"]};
+    }}
+    QPushButton#categoryPill {{
+        border: 1px solid {colors["border"]};
+        border-radius: 13px;
+        padding: 4px 12px;
+        background: {colors["surface"]};
+        color: {colors["muted"]};
+        font-size: 9pt;
+        font-weight: 500;
+    }}
+    QPushButton#categoryPill:hover:!checked {{
         background: {colors["surface_alt"]};
+        color: {colors["text"]};
+        border-color: {colors["border_strong"]};
+    }}
+    QPushButton#categoryPill:checked {{
+        background: {colors["surface_alt"]};
+        color: {colors["text"]};
+        border-color: {colors["primary"]};
+        font-weight: 600;
+    }}
+    QPushButton#exportModeCard {{
+        text-align: left;
+        background: {colors["surface_alt"]};
+        border: 1px solid {colors["border"]};
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-weight: 500;
+        color: {colors["text"]};
+    }}
+    QPushButton#exportModeCard:hover {{
+        border-color: {colors["border_strong"]};
+        background: {colors["surface"]};
+    }}
+    QPushButton#exportModeCard:checked {{
+        background: {colors["surface"]};
+        border: 2px solid {colors["primary"]};
+        font-weight: 600;
+    }}
+    QPushButton#sidebarAdvancedToggle {{
+        text-align: left;
+        border: 0;
+        border-radius: 6px;
+        padding: 6px 8px;
+        background: transparent;
+        color: {colors["muted"]};
+        font-size: 8.5pt;
+        font-weight: 600;
+    }}
+    QPushButton#sidebarAdvancedToggle:hover {{
+        background: {colors["surface_alt"]};
+        color: {colors["text"]};
     }}
     QPushButton#navButton {{
         text-align: left;
         border: 0;
+        border-left: 2px solid transparent;
         border-radius: 9px;
-        padding: 10px 12px;
+        padding: 7px 10px;
         background: transparent;
+        color: {colors["muted"]};
+        font-weight: 500;
     }}
     QPushButton#navButton:hover {{
         background: {colors["surface_alt"]};
+        color: {colors["text"]};
     }}
     QPushButton#navButton:checked {{
-        background: {colors["primary"]};
-        color: white;
+        background: {colors["surface_alt"]};
+        color: {colors["text"]};
+        border-left: 2px solid {colors["primary"]};
         font-weight: 600;
     }}
     QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTextEdit {{
-        background: {colors["surface"]};
+        background: {colors["surface_alt"]};
         border: 1px solid {colors["border"]};
-        border-radius: 7px;
-        padding: 7px;
+        border-radius: 6px;
+        padding: 6px 9px;
         selection-background-color: {colors["primary"]};
     }}
     QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QTextEdit:focus {{
-        border: 2px solid {colors["primary"]};
+        border: 1px solid {colors["primary"]};
+        background: {colors["surface"]};
     }}
     QTreeWidget, QTableWidget, QListWidget {{
         background: {colors["surface"]};
         alternate-background-color: {colors["surface_alt"]};
         border: 1px solid {colors["border"]};
-        border-radius: 9px;
+        border-radius: 8px;
         outline: 0;
+        gridline-color: {colors["border"]};
+    }}
+    QTreeWidget::item, QTableWidget::item {{
+        padding: 5px 6px;
+    }}
+    QTreeWidget::item:hover, QTableWidget::item:hover {{
+        background: {colors["surface_alt"]};
+    }}
+    QTreeWidget::item:selected, QTableWidget::item:selected {{
+        background: {colors["surface_alt"]};
+        color: {colors["text"]};
     }}
     QWidget#treeTitleCell {{
         background: {colors["surface"]};
     }}
     QHeaderView::section {{
-        background: {colors["surface_alt"]};
+        background: {colors["surface"]};
+        color: {colors["muted"]};
         border: 0;
         border-bottom: 1px solid {colors["border"]};
-        padding: 8px;
+        padding: 7px 8px;
+        font-size: 8.5pt;
         font-weight: 600;
+    }}
+    QScrollBar:vertical {{
+        background: transparent;
+        width: 7px;
+        margin: 2px 0;
+    }}
+    QScrollBar::handle:vertical {{
+        background: {colors["border_strong"]};
+        border-radius: 3px;
+        min-height: 28px;
+    }}
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+        height: 0;
+    }}
+    QScrollBar:horizontal {{
+        background: transparent;
+        height: 7px;
+        margin: 0 2px;
+    }}
+    QScrollBar::handle:horizontal {{
+        background: {colors["border_strong"]};
+        border-radius: 3px;
+        min-width: 28px;
+    }}
+    QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+        width: 0;
     }}
     QProgressBar {{
         border: 0;
         background: {colors["surface_alt"]};
-        border-radius: 8px;
-        height: 16px;
+        border-radius: 4px;
+        height: 8px;
         text-align: center;
         font-weight: 600;
-        font-size: 9pt;
+        font-size: 8.5pt;
     }}
     QProgressBar::chunk {{
-        background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {colors["primary"]}, stop:1 {colors["primary_hover"]});
-        border-radius: 8px;
+        background: {colors["primary"]};
+        border-radius: 4px;
     }}
     QFrame#metricCard {{
         background: {colors["surface"]};
         border: 1px solid {colors["border"]};
-        border-radius: 12px;
+        border-radius: 8px;
         padding: 10px;
     }}
     QFrame#metricCard:hover {{
-        border-color: {colors["primary"]};
+        border-color: {colors["border_strong"]};
     }}
     QLabel#metricCardValue {{
-        font-size: 18pt;
-        font-weight: 700;
+        font-size: 17pt;
+        font-weight: 600;
+        letter-spacing: -0.3px;
         color: {colors["text"]};
     }}
     QLabel#metricCardTitle {{
-        font-size: 9pt;
+        font-size: 8.5pt;
         font-weight: 600;
         color: {colors["muted"]};
     }}

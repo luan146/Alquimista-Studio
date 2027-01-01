@@ -159,6 +159,15 @@ def run_complete(window: Any) -> None:
     snapshot = window._validated_project_snapshot()
     if snapshot is None:
         return
+    publish_to_drive = bool(
+        hasattr(window, "export_publish_drive_chk")
+        and window.export_publish_drive_chk.isChecked()
+    )
+    drive_folder_id = ""
+    if publish_to_drive and hasattr(window, "ui_settings"):
+        drive_folder_id = str(
+            window.ui_settings.value("google_drive/folder_id", "") or ""
+        ).strip()
 
     def work(token: CancellationToken, progress: Any, log: Any) -> dict[str, Any]:
         runtimes = window._prepare_runtimes(snapshot, token, log)
@@ -178,7 +187,40 @@ def run_complete(window: Any) -> None:
             log=log,
             progress=progress,
         ).run()
-        return {
+        drive_summary: dict[str, Any] | None = None
+        if publish_to_drive:
+            token.check()
+            from pathlib import Path
+
+            from ...services.destinations import (
+                GoogleDriveOAuthManager,
+                GoogleDrivePublishService,
+            )
+
+            oauth = GoogleDriveOAuthManager()
+            if oauth.is_connected():
+                log("Publicando pacotes consolidados no Google Drive...")
+                access_token = oauth.get_valid_access_token()
+                packages_dir = Path(str(consolidation_report["output_dir"]))
+                drive_report = GoogleDrivePublishService(
+                    token=token, log=log, progress=progress
+                ).publish_packages(
+                    packages_dir,
+                    access_token,
+                    folder_id=drive_folder_id,
+                    convert_to_google_doc=True,
+                )
+                drive_summary = {
+                    "created": drive_report.created,
+                    "updated": drive_report.updated,
+                    "unchanged": drive_report.unchanged,
+                    "failed": drive_report.failed,
+                }
+            else:
+                log(
+                    "Aviso: Publicação automática no Google Drive ignorada pois nenhuma conta Google está conectada."
+                )
+        result_payload: dict[str, Any] = {
             "mode": "complete",
             "extraction": extraction_report,
             "consolidation": consolidation_report,
@@ -190,6 +232,9 @@ def run_complete(window: Any) -> None:
                 2,
             ),
         }
+        if drive_summary is not None:
+            result_payload["google_drive"] = drive_summary
+        return result_payload
 
     window._start_worker(work, window._operation_done)
 

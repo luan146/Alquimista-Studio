@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...models import AuthMode
-from ..components import AlchemistIconAtlas, VisibleArrowComboBox, animated_button
+from ..components import AlchemistIconAtlas, VisibleArrowComboBox, animated_button, button
 
 
 def build_connection_page(window: Any) -> QWidget:
@@ -156,6 +156,13 @@ def build_connection_page(window: Any) -> QWidget:
     notice.setWordWrap(True)
     notice.setAlignment(Qt.AlignmentFlag.AlignCenter)
     panel_layout.addWidget(notice)
+    next_row = QHBoxLayout()
+    next_row.addWidget(button("← Voltar para Fontes", lambda: window._show_page("sources")))
+    next_row.addStretch()
+    next_row.addWidget(
+        button("Próximo: Escolher páginas →", lambda: window._show_page("selection"), primary=True)
+    )
+    panel_layout.addLayout(next_row)
     layout.addStretch(1)
     layout.addWidget(panel, 0, Qt.AlignmentFlag.AlignHCenter)
     layout.addStretch(1)
