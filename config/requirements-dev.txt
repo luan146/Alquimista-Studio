@@ -1,6 +1,7 @@
 -r requirements-browser.txt
 pytest>=8.3,<10
 pytest-qt>=4.4,<5
+pytest-xdist>=3.6,<4
 pytest-cov>=6,<8
 ruff>=0.12,<1
 mypy>=1.17,<2

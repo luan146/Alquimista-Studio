@@ -3,28 +3,124 @@ name: ALQuimista quality
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      run_packaging:
+        description: "Gerar e validar instaladores Windows e Linux"
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
-  test:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      run_packaging: ${{ steps.detect.outputs.run_packaging }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Decide whether distribution packaging should run
+        id: detect
+        shell: bash
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            echo "run_packaging=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "run_packaging=${{ inputs.run_packaging }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+          else
+            BASE="${{ github.event.before }}"
+          fi
+          if [[ -z "$BASE" || "$BASE" == "0000000000000000000000000000000000000000" ]] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "run_packaging=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED="$(git diff --name-only "$BASE" HEAD)"
+          if echo "$CHANGED" | grep -Eq '^(packaging/|tools/build/|config/requirements.*\.txt$|config/constraints\.txt$|alquimista/__main__\.py$|alquimista/__init__\.py$|\.github/workflows/quality\.yml$)'; then
+            echo "run_packaging=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_packaging=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: config/constraints.txt
+      - name: Install pinned development dependencies
+        run: python -m pip install -c config/constraints.txt -r config/requirements-dev.txt
+      - name: Ruff
+        run: python -m ruff check --config config/pyproject.toml alquimista tests tools/run_tests.py
+      - name: Mypy
+        run: python -m mypy --config-file config/pyproject.toml alquimista
+      - name: Compile Python sources
+        run: python -m compileall -q alquimista tests
+
+  tests-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: config/constraints.txt
+      - name: Install pinned development dependencies
+        run: python -m pip install -c config/constraints.txt -r config/requirements-dev.txt
+      - name: Run unit tests in parallel
+        run: python -m pytest -c config/pytest.ini -m unit -n auto --dist worksteal -q
+
+  tests-ui-ocr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: config/constraints.txt
+      # Install Tesseract before pytest so the real OCR test executes in CI.
+      - name: Install Tesseract and headless Qt runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            tesseract-ocr tesseract-ocr-por tesseract-ocr-spa \
+            libegl1 libgl1 libfontconfig1 libxkbcommon0 libdbus-1-3 libxcb-cursor0
+      - name: Install pinned development dependencies
+        run: python -m pip install -c config/constraints.txt -r config/requirements-dev.txt
+      - name: Run UI, build and OCR tests in parallel
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -c config/pytest.ini -m "not unit" -n auto --dist worksteal -q
+
+  windows-distribution:
+    if: needs.changes.outputs.run_packaging == 'true'
+    needs: [changes, lint, tests-unit, tests-ui-ocr]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: config/constraints.txt
       - name: Install pinned development dependencies
         shell: pwsh
         run: python -m pip install -c config/constraints.txt -r config/requirements-dev.txt
-      - name: Ruff
-        shell: pwsh
-        run: python -m ruff check --config config/pyproject.toml alquimista tests
-      - name: Mypy
-        shell: pwsh
-        run: python -m mypy --config-file config/pyproject.toml alquimista
-      - name: Compile Python sources
-        shell: pwsh
-        run: python -m compileall -q alquimista tests
-      # Before pytest so the real OCR test runs; the build then bundles this installation.
       - name: Install Tesseract with Portuguese and Spanish data
         shell: pwsh
         run: |
@@ -33,11 +129,6 @@ jobs:
           foreach ($language in "por", "spa") {
             Invoke-WebRequest "https://github.com/tesseract-ocr/tessdata_fast/raw/main/$language.traineddata" -OutFile (Join-Path $tessdata "$language.traineddata")
           }
-      - name: Run pytest
-        shell: pwsh
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -c config/pytest.ini -q
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup --no-progress -y
@@ -52,7 +143,10 @@ jobs:
         with:
           name: ALQuimista-Studio-windows-distributions
           path: dist/releases/*
+
   linux-distribution:
+    if: needs.changes.outputs.run_packaging == 'true'
+    needs: [changes, lint, tests-unit, tests-ui-ocr]
     # Oldest supported Ubuntu: the executable also runs on newer distributions.
     runs-on: ubuntu-22.04
     steps:
@@ -60,11 +154,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: config/constraints.txt
       # Tesseract goes inside the portable package; PyInstaller bundles the xcb libraries Qt needs.
       - name: Install Tesseract and the Qt window libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y tesseract-ocr tesseract-ocr-por tesseract-ocr-spa libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0
+          sudo apt-get install -y --no-install-recommends \
+            tesseract-ocr tesseract-ocr-por tesseract-ocr-spa \
+            libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-render-util0 libxcb-shape0
       - name: Install pinned dependencies
         run: python -m pip install -c config/constraints.txt -r config/requirements-dev.txt
       - name: Build Linux portable package and installer
@@ -76,10 +175,11 @@ jobs:
         with:
           name: ALQuimista-Studio-linux-distributions
           path: dist/releases/*
+
   # Pushing a tag such as v1.0.0 publishes the five files on the GitHub releases page.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, linux-distribution]
+    needs: [lint, tests-unit, tests-ui-ocr, windows-distribution, linux-distribution]
     runs-on: ubuntu-latest
     permissions:
       contents: write

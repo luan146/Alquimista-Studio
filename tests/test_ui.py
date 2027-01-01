@@ -32,9 +32,8 @@ def test_three_modes_open(qtbot, mode: str) -> None:
     window.dirty = False
 
 
-@pytest.mark.parametrize(
-    ("source_type", "expected_platform"),
-    [
+def test_catalog_cards_open_sources_page(qtbot, monkeypatch) -> None:
+    expected_platforms = [
         ("confluence_rest", "confluence_rest"),
         ("zendesk_guide", "zendesk_guide"),
         ("notion_api", "notion_api"),
@@ -63,11 +62,7 @@ def test_three_modes_open(qtbot, mode: str) -> None:
         ("strapi_api", "strapi_api"),
         ("contentful_api", "contentful_api"),
         ("sanity_api", "sanity_api"),
-    ],
-)
-def test_catalog_cards_open_sources_page(
-    qtbot, monkeypatch, source_type: str, expected_platform: str
-) -> None:
+    ]
     window = MainWindow("complete")
     qtbot.addWidget(window)
     # The local-files card opens a folder picker; the user cancels it here.
@@ -77,42 +72,14 @@ def test_catalog_cards_open_sources_page(
         card.source_type: card
         for card in window.add_source_dialog.findChildren(SourceCard)
     }
-    assert set(cards) == {
-        "confluence_rest",
-        "zendesk_guide",
-        "notion_api",
-        "sharepoint_graph",
-        "gitbook_api",
-        "generic_web",
-        "generic_docs",
-        "local_files",
-        "bookstack_api",
-        "github_docs",
-        "gitlab_docs",
-        "freshdesk_solutions",
-        "intercom_api",
-        "salesforce_api",
-        "hubspot_api",
-        "helpscout_docs",
-        "document360_api",
-        "outline_api",
-        "helpjuice_api",
-        "guru_api",
-        "slite_api",
-        "mediawiki_api",
-        "readme_api",
-        "wordpress_api",
-        "ghost_api",
-        "strapi_api",
-        "contentful_api",
-        "sanity_api",
-    }
+    assert set(cards) == {source_type for source_type, _ in expected_platforms}
 
+    for source_type, expected_platform in expected_platforms:
+        window._show_page("dashboard")
+        qtbot.mouseClick(cards[source_type], Qt.MouseButton.LeftButton)
+        assert window.stack.currentWidget() is window.pages["sources"]
+        assert window.src_platform.currentData() == expected_platform
 
-    qtbot.mouseClick(cards[source_type], Qt.MouseButton.LeftButton)
-
-    assert window.stack.currentWidget() is window.pages["sources"]
-    assert window.src_platform.currentData() == expected_platform
     window.dirty = False
 
 

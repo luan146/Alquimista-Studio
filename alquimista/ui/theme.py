@@ -189,8 +189,11 @@ def stylesheet(c: dict[str, str]) -> str:
     """
 
 
-def apply_theme(app: QCoreApplication | None, mode: str) -> None:
-    global _current
+_applied_theme: tuple[int, bool] | None = None
+
+
+def apply_theme(app: QCoreApplication | None, mode: str, *, force: bool = False) -> None:
+    global _current, _applied_theme
     if not isinstance(app, QApplication):
         return
     if mode == "system":
@@ -199,6 +202,10 @@ def apply_theme(app: QCoreApplication | None, mode: str) -> None:
         dark = mode == "dark"
     colors = DARK if dark else LIGHT
     _current = colors
+    state = (id(app), dark)
+    if not force and _applied_theme == state and bool(app.styleSheet()):
+        return
+    _applied_theme = state
     app.setStyle("Fusion")
     palette = QPalette()
     for role, key in (
