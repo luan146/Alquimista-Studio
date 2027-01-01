@@ -72,31 +72,40 @@ def isolate_ui_environment(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path_factory: pytest.TempPathFactory,
 ) -> None:
-    """Isolate MainWindow default paths and language settings for Qt tests only.
+    """Isolate MainWindow default paths and QSettings for Qt tests only.
 
-    Avoids touching Windows Registry (QSettings.sync) in non-UI unit tests and prevents
-    MainWindow from loading any real ALQuimista_Base/manifesto_alquimista.json on disk.
+    Avoids touching user settings/Windows Registry in unit tests, prevents xdist workers
+    from contending on a shared settings.ini on Linux, keeps default UI language at pt-BR
+    regardless of runner locale (e.g. en_US on Ubuntu CI), and prevents MainWindow from
+    reading any real ALQuimista_Base/manifesto_alquimista.json on disk.
     """
     if request.node.get_closest_marker("ui") is None:
         return
 
+    from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication
 
+    from alquimista.ui import i18n as i18n_mod
     from alquimista.ui import main_window as main_window_mod
-    from alquimista.ui.i18n import create_settings
 
     isolated_dir = tmp_path_factory.mktemp("ui_env")
+    settings_file = str(isolated_dir / "settings.ini")
+
+    def _isolated_settings() -> QSettings:
+        return QSettings(settings_file, QSettings.Format.IniFormat)
 
     def _isolated_project_dir(path: Path | None) -> Path:
         return path.parent.resolve() if path is not None else isolated_dir
 
+    monkeypatch.setattr(i18n_mod, "create_settings", _isolated_settings)
+    monkeypatch.setattr(main_window_mod, "create_settings", _isolated_settings)
     monkeypatch.setattr(main_window_mod, "resolve_project_dir", _isolated_project_dir)
     monkeypatch.setattr(
         main_window_mod, "default_log_path", lambda: isolated_dir / "alquimista_test.log"
     )
 
-    settings = create_settings()
-    settings.remove("preferences/language")
+    settings = _isolated_settings()
+    settings.setValue("preferences/language", "pt-BR")
     settings.sync()
     app = QApplication.instance()
     if app is not None:

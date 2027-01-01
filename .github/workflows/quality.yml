@@ -54,6 +54,7 @@ jobs:
 
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -72,6 +73,7 @@ jobs:
 
   tests-unit:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -82,10 +84,11 @@ jobs:
       - name: Install pinned development dependencies
         run: python -m pip install -c config/constraints.txt -r config/requirements-dev.txt
       - name: Run unit tests in parallel
-        run: python -m pytest -c config/pytest.ini -m unit -n auto --dist worksteal -q
+        run: python -m pytest -c config/pytest.ini -p no:pytestqt -m unit -n auto --dist worksteal --timeout=45 -q
 
   tests-ui-ocr:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -105,12 +108,15 @@ jobs:
       - name: Run UI, build and OCR tests in parallel
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -c config/pytest.ini -m "not unit" -n auto --dist worksteal -q
+          QT_OPENGL: software
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: python -m pytest -c config/pytest.ini -m "not unit" -n auto --dist loadfile --timeout=45 -q
 
   windows-distribution:
     if: needs.changes.outputs.run_packaging == 'true'
     needs: [changes, lint, tests-unit, tests-ui-ocr]
     runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -149,6 +155,7 @@ jobs:
     needs: [changes, lint, tests-unit, tests-ui-ocr]
     # Oldest supported Ubuntu: the executable also runs on newer distributions.
     runs-on: ubuntu-22.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
