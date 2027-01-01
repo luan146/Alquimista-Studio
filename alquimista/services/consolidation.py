@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
 from ..errors import AlquimistaError, ManifestError, StorageError
-from ..markdown import normalize_markdown
+from ..markdown import normalize_markdown, sha256_text
 from ..models import (
     EntryStatus,
     ManifestDocument,
@@ -26,6 +27,19 @@ from ..storage import (
 )
 from .helpers import demote_headings, sanitize_filename
 from .links import PackageLinkIndex, link_references
+
+_NATURAL_SPLIT_RE = re.compile(r"(\d+)")
+NOTEBOOKLM_WORD_WARNING_THRESHOLD = 450_000
+
+
+def _natural_key(value: str) -> tuple[tuple[int, int | str], ...]:
+    """Natural sort key so '2. Intro' comes before '10. Appendix'."""
+    parts = _NATURAL_SPLIT_RE.split(value.casefold())
+    return tuple(
+        (0, int(part)) if part.isdigit() else (1, part)
+        for part in parts
+        if part
+    )
 
 
 class ConsolidationService:
@@ -116,6 +130,15 @@ class ConsolidationService:
                 continue
             if entry.status == EntryStatus.EMPTY_SKIPPED:
                 continue
+            if (
+                entry.status == EntryStatus.PRESERVED_AFTER_ERROR
+                and not entry.markdown_path.strip()
+            ):
+                self.log(
+                    "[Consolidação] Ignorando entrada preservada após erro sem arquivo Markdown: "
+                    f"{entry.document_key}"
+                )
+                continue
             entries.append(entry)
         if not entries:
             self.log(
@@ -175,14 +198,14 @@ class ConsolidationService:
     def _sort(self, entries: list[ManifestEntry]) -> list[ManifestEntry]:
         mode = self.project.consolidation.sort_mode
         if mode == "title":
-            return sorted(entries, key=lambda item: item.title.casefold())
+            return sorted(entries, key=lambda item: _natural_key(item.title))
         if mode == "updated":
             return sorted(entries, key=lambda item: item.updated_at or "", reverse=True)
         if mode == "id":
-            return sorted(entries, key=lambda item: item.page_id)
+            return sorted(entries, key=lambda item: _natural_key(item.page_id))
         return sorted(
             entries,
-            key=lambda item: ([p.casefold() for p in item.path], item.title.casefold()),
+            key=lambda item: ([_natural_key(p) for p in item.path], _natural_key(item.title)),
         )
 
     def _estimate_overhead(self, entries: list[ManifestEntry]) -> int:
@@ -199,6 +222,7 @@ class ConsolidationService:
         if entries is None:
             _manifest, entries = self._entries()
         sizes: dict[str, int] = {}
+        word_counts: dict[str, int] = {}
         # A missing/empty file (e.g. deleted by hand) skips that document, not every package.
         self.skipped = []
         groups: dict[str, list[ManifestEntry]] = defaultdict(list)
@@ -214,7 +238,9 @@ class ConsolidationService:
             for entry in self._sort(group_entries):
                 self.token.check()
                 try:
-                    size = sizes[entry.document_key] = len(self._page_text(entry))
+                    page_text = self._page_text(entry)
+                    size = sizes[entry.document_key] = len(page_text)
+                    word_counts[entry.document_key] = len(page_text.split())
                 except ManifestError as exc:
                     self.skipped.append(str(exc))
                     self.log(f"[Consolidação] Documento ignorado: {exc}")
@@ -234,6 +260,7 @@ class ConsolidationService:
             for part, chunk in enumerate(chunks, 1):
                 self.token.check()
                 size = sum(sizes[entry.document_key] for entry in chunk) + self._estimate_overhead(chunk)
+                words = sum(word_counts[entry.document_key] for entry in chunk)
                 result.append(
                     {
                         "group": group,
@@ -241,6 +268,8 @@ class ConsolidationService:
                         "parts": len(chunks),
                         "pages": len(chunk),
                         "characters": size,
+                        "words": words,
+                        "notebooklm_warning": words > NOTEBOOKLM_WORD_WARNING_THRESHOLD,
                         "oversized": len(chunk) == 1
                         and size > self.project.consolidation.max_chars,
                         "document_keys": [entry.document_key for entry in chunk],
@@ -267,12 +296,24 @@ class ConsolidationService:
         preview = self.preview(entries)
         self.token.check()
         old_index_path = self.output_dir / PACKAGE_INDEX_NAME
-        if self.project.consolidation.clean_output and old_index_path.exists():
+        previous_hashes: dict[str, str] = {}
+        previous_packages: dict[str, dict[str, Any]] = {}
+        if old_index_path.exists():
             try:
                 old_index = json.loads(old_index_path.read_text(encoding="utf-8"))
                 for package in old_index.get("packages", []):
                     filename = package.get("filename", "")
-                    if filename:
+                    if not filename:
+                        continue
+                    previous_packages[filename] = package
+                    old_hash = str(package.get("content_hash") or "")
+                    if not old_hash:
+                        old_file = confined_path(self.output_dir, filename)
+                        if old_file.is_file():
+                            old_hash = sha256_text(old_file.read_text(encoding="utf-8"))
+                    if old_hash:
+                        previous_hashes[filename] = old_hash
+                    if self.project.consolidation.clean_output:
                         transaction.stage_delete(confined_path(self.output_dir, filename))
             except (OSError, json.JSONDecodeError, StorageError):
                 self.log("Não foi possível limpar todos os pacotes registrados anteriormente.")
@@ -354,21 +395,70 @@ class ConsolidationService:
                 lines.append(demote_headings(text, options.demote_page_headings))
                 if options.include_page_separator and page_index < len(valid) - 1:
                     lines.extend(["", "---", ""])
+            rendered_content = normalize_markdown("\n".join(lines)) + "\n"
+            content_hash = sha256_text(rendered_content)
+            rendered_words = len(rendered_content.split())
+            if filename not in previous_hashes:
+                change_status = "new"
+            elif previous_hashes[filename] == content_hash:
+                change_status = "unchanged"
+            else:
+                change_status = "updated"
             transaction.stage_text(
                 self.output_dir / filename,
-                normalize_markdown("\n".join(lines)) + "\n",
+                rendered_content,
             )
             for entry, _text in valid:
                 packages_by_document[entry.document_key].append(filename)
             record = {
                 **item,
                 "pages": len(valid),
+                "characters": len(rendered_content),
+                "words": rendered_words,
+                "notebooklm_warning": rendered_words > NOTEBOOKLM_WORD_WARNING_THRESHOLD,
                 "document_keys": [entry.document_key for entry, _text in valid],
                 "filename": filename,
+                "content_hash": content_hash,
+                "change_status": change_status,
             }
             package_records.append(record)
             self.progress(index, len(preview), filename)
-            self.log(f"Pacote criado: {filename} ({len(valid)} documentos).")
+            self.log(
+                f"Pacote criado: {filename} ({len(valid)} documentos, {rendered_words:,} palavras, status={change_status})."
+            )
+
+        current_filenames = {rec["filename"] for rec in package_records}
+        package_changes: list[dict[str, Any]] = [
+            {
+                "filename": rec["filename"],
+                "group": rec["group"],
+                "pages": rec["pages"],
+                "characters": rec["characters"],
+                "words": rec["words"],
+                "notebooklm_warning": rec["notebooklm_warning"],
+                "content_hash": rec["content_hash"],
+                "status": rec["change_status"],
+            }
+            for rec in package_records
+        ]
+        for old_filename, old_pkg in sorted(previous_packages.items()):
+            if old_filename not in current_filenames:
+                package_changes.append(
+                    {
+                        "filename": old_filename,
+                        "group": str(old_pkg.get("group") or ""),
+                        "pages": int(old_pkg.get("pages") or 0),
+                        "characters": int(old_pkg.get("characters") or 0),
+                        "content_hash": str(old_pkg.get("content_hash") or ""),
+                        "status": "removed",
+                    }
+                )
+        package_diff_summary = {
+            "new": sum(1 for item in package_changes if item["status"] == "new"),
+            "updated": sum(1 for item in package_changes if item["status"] == "updated"),
+            "unchanged": sum(1 for item in package_changes if item["status"] == "unchanged"),
+            "removed": sum(1 for item in package_changes if item["status"] == "removed"),
+        }
 
         for entry in manifest.entries:
             entry.packages = packages_by_document.get(entry.document_key, [])
@@ -401,6 +491,8 @@ class ConsolidationService:
             "pages": sum(item["pages"] for item in package_records),
             "skipped_documents": len(self.skipped),
             "duration_seconds": round(time.monotonic() - started, 2),
+            "package_changes": package_changes,
+            "package_diff_summary": package_diff_summary,
         }
         self.log("Consolidação concluída.")
         return result

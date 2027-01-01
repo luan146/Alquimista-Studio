@@ -229,6 +229,7 @@ def _open_sync_dialog(
         scope=scope,
         target_source_id=target_source_id,
         source_name=source_name,
+        on_publish_drive=getattr(window, "open_drive_publish_dialog", None),
     )
     dialog.exec()
     if dialog.report and add_to_selection(window.project, dialog.report.added_selections):

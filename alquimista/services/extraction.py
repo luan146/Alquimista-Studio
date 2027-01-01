@@ -414,6 +414,20 @@ class ExtractionService:
             entry.packages = []
             current[key] = entry
 
+    def _has_preserved_markdown(self, old: ManifestEntry | None) -> bool:
+        if old is None or not old.markdown_path.strip():
+            return False
+        if old.status in {
+            EntryStatus.FAILED,
+            EntryStatus.EMPTY_SKIPPED,
+            EntryStatus.REMOVED,
+            EntryStatus.UNSELECTED,
+            EntryStatus.SOURCE_DISABLED,
+            EntryStatus.SOURCE_REMOVED,
+        }:
+            return False
+        return confined_path(self.output_dir, old.markdown_path).is_file()
+
     def _record_failure(
         self,
         *,
@@ -439,7 +453,11 @@ class ExtractionService:
             "title": str(self._summary_value(summary, "title", document_id) or document_id),
             "error": str(exc),
         }
-        if old and self.project.extraction.preserve_previous_on_error:
+        if (
+            self.project.extraction.preserve_previous_on_error
+            and self._has_preserved_markdown(old)
+        ):
+            assert old is not None
             entry = old.model_copy(deep=True)
             entry.status = EntryStatus.PRESERVED_AFTER_ERROR
             entry.error_message = str(exc)

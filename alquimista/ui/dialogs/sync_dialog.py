@@ -119,6 +119,7 @@ class SyncPreviewDialog(QDialog):
         scope: SyncScope = SyncScope.SOURCE,
         target_source_id: str | None = None,
         source_name: str = "",
+        on_publish_drive: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(parent)
         self.service = service
@@ -127,6 +128,7 @@ class SyncPreviewDialog(QDialog):
         self.scope = scope
         self.target_source_id = target_source_id
         self.source_name = source_name
+        self._on_publish_drive = on_publish_drive
         self.token = CancellationToken()
         self.plan: SyncPlan | None = None
         self.report: SyncReport | None = None
@@ -230,9 +232,12 @@ class SyncPreviewDialog(QDialog):
         self.sync_button.setEnabled(False)
         self.summary_button = button(tr("Ver o que mudou"), self._open_summary)
         self.summary_button.setVisible(False)
+        self.drive_button = button(tr("☁ Publicar no Google Drive"), self._open_drive_publish)
+        self.drive_button.setVisible(False)
 
         btn_row.addWidget(self.cancel_button)
         btn_row.addStretch()
+        btn_row.addWidget(self.drive_button)
         btn_row.addWidget(self.summary_button)
         btn_row.addWidget(self.sync_button)
         main_layout.addLayout(btn_row)
@@ -359,10 +364,15 @@ class SyncPreviewDialog(QDialog):
         self.sync_button.setText(tr("Concluído"))
         self.sync_button.setEnabled(False)
         self.summary_button.setVisible(report.summary_path is not None)
+        self.drive_button.setVisible(self._on_publish_drive is not None)
 
     def _open_summary(self) -> None:
         if self.report and self.report.summary_path:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.report.summary_path)))
+
+    def _open_drive_publish(self) -> None:
+        if self._on_publish_drive is not None:
+            self._on_publish_drive()
 
     def _on_apply_failed(self, error: str) -> None:
         self._cleanup_thread()

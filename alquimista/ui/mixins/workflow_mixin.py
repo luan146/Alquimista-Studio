@@ -23,8 +23,9 @@ from PySide6.QtWidgets import (
 
 from ...models import AuthMode, ManifestEntry, SourceConfig
 from ...session_store import session_exists
-from ...storage import MANIFEST_NAME, REPORT_NAME, ManifestStore, load_history
-from ..components import NAVIGATION, WORKFLOW_STEPS
+from ...storage import MANIFEST_NAME, REPORT_NAME, ManifestStore, confined_path, load_history
+from ..components import NAVIGATION, WORKFLOW_STEPS, inform
+from ..dialogs.drive_publish_dialog import GoogleDrivePublishDialog
 from ..i18n import translate_text
 from ..recent_projects import recent_projects, remember_project
 from ..theme import current_colors
@@ -493,6 +494,28 @@ class WorkflowMixin(WindowBase):
         urls = getattr(self, "_failure_urls", [])
         if 0 <= row < len(urls) and urls[row]:
             QDesktopServices.openUrl(QUrl(urls[row]))
+
+    def open_drive_publish_dialog(self) -> None:
+        """Open Google Drive publication dialog for the project's consolidated packages."""
+        packages_dir = confined_path(
+            self._base_path(), self.project.consolidation.output_subdir
+        )
+        if not packages_dir.is_dir() or not any(packages_dir.glob("*.md")):
+            inform(
+                self,
+                translate_text("Google Drive"),
+                translate_text(
+                    "Nenhum pacote consolidado (.md) encontrado. "
+                    "Execute a extração e consolidação primeiro."
+                ),
+            )
+            return
+        dialog = GoogleDrivePublishDialog(
+            self,
+            packages_dir,
+            settings=self.ui_settings,
+        )
+        dialog.exec()
 
     # --- notifications -----------------------------------------------------
 

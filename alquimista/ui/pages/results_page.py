@@ -84,6 +84,8 @@ def build_results_page(window: Any) -> QWidget:
     folder_info.addWidget(window.result_output_path_label)
     output_row.addLayout(folder_info, 1)
     output_row.addWidget(button("📁 Abrir pasta", window.open_output, primary=True))
+    window.result_drive_button = button("☁ Publicar no Google Drive", window.open_drive_publish_dialog)
+    output_row.addWidget(window.result_drive_button)
     output_row.addWidget(button("Copiar caminho", window.copy_output_path))
     output_row.addWidget(button("🧾 Abrir manifesto", window.open_manifest))
     output_row.addWidget(button("🛠 Abrir log técnico", window.open_log))

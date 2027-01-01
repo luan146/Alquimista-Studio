@@ -65,6 +65,7 @@ O conteúdo exportado continua portátil, sem ficar preso a uma plataforma espec
 | 🗂️ **Adequado para conhecimento** | Use o Markdown exportado no Obsidian ou mantenha-o como arquivo offline. |
 | 🔎 **Saída rastreável** | Preserve URLs de origem, hierarquia, metadados, datas e hashes SHA-256. |
 | 🔄 **Sincronização incremental** | Compare fontes, detecte itens novos/alterados/removidos e baixe somente o que mudou. |
+| ☁️ **Publicação no Google Drive** | Envie pacotes consolidados como Google Docs e atualize no mesmo arquivo (`file_id`) para sincronizar no NotebookLM. |
 | 🔐 **Segurança em mente** | Segredos de API não são gravados nos arquivos de projeto, e sessões de navegador são tratadas separadamente. |
 
 ---
@@ -194,6 +195,13 @@ NotebookLM e projetos do Claude/ChatGPT não abrem imagens nem links que exigem 
 - nos pacotes consolidados, o link para outra página extraída vira `texto (ver «Título» em pacote.md)`.
 
 As opções ficam em **Saída → Markdown** (*Imagens como texto*, *Ler o texto dentro das imagens*) e **Saída → Pacotes** (*Links entre páginas viram referências*). Projetos criados antes continuam como estavam.
+
+### ☁️ Publicação incremental no Google Drive (NotebookLM)
+
+Em **Resultados** (e ao concluir uma **Sincronização Incremental**), o botão **Publicar no Google Drive** envia seus pacotes consolidados diretamente como **Google Docs** usando OAuth2 Desktop (PKCE + loopback local, com sessão protegida via DPAPI):
+
+- cada pacote publicado é rastreado em `drive_sync_state.json` pelo `file_id` e pelo hash SHA-256 do conteúdo;
+- nas atualizações seguintes, apenas pacotes alterados são atualizados **no mesmo arquivo** (preservando o `file_id`), permitindo sincronizar suas fontes no NotebookLM sem precisar apagar e reenviar arquivos manualmente.
 
 ---
 

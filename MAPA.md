@@ -53,6 +53,7 @@ Guia de referência rápida para agentes de IA e desenvolvedores. Fonte da verda
 | Navegação entre telas | `controllers/navigation_controller.py` | `main_window.py:_show_page` |
 | Preview de markdown | `controllers/preview_controller.py` | `markdown/preview.py`, `markdown/renderer.py` |
 | Consolidação UI | `controllers/consolidation_controller.py` | `services/consolidation.py` |
+| Publicação no Google Drive | `services/destinations/google_drive.py` | `ui/dialogs/drive_publish_dialog.py`, `session_store.py`, `ui/mixins/workflow_mixin.py:open_drive_publish_dialog` |
 
 ---
 
@@ -80,7 +81,8 @@ Peças visuais: `SegmentedControl` (botões em pílula ligados a um combo, abas 
 | 3 Saída (abas Markdown / Pacotes) | `pages/format_page.py` → `pages/markdown_page.py` + `pages/consolidation_page.py` | `main_window.py`: `_apply_preset`, `_update_preview`, `preview_consolidation`, `run_consolidation` | `controllers/preview_controller.py`, `controllers/consolidation_controller.py`, `services/consolidation.py` |
 | 4 Executar (pilha `execute_stack`: Preparar / Acompanhar, com filtro de atividade Tudo/Erros/Avisos) | `pages/review_page.py` | `main_window.py:_refresh_review`; `workflow_mixin.py:_execution_blocker`; `controllers/execution_controller.py:execute_selected_operation`; progresso com tempo restante em `operation_controller.progress_eta` | `services/extraction.py` |
 | Sincronização (diálogo) | `dialogs/sync_dialog.py` | `controllers/execution_controller.py`: `sync_source`, `sync_project`, `sync_selection` | `services/sync.py:IncrementalSyncService` |
-| 5 Resultados (abas Atenção / Histórico / Relatório) | `pages/results_page.py` | `main_window.py:_refresh_results`; `workflow_mixin.py:_refresh_results_tables`, `_open_failure_origin` | `controllers/results_controller.py`, `storage.py:load_history` (`historico_execucoes_alquimista.jsonl`) |
+| Publicação Google Drive (diálogo) | `dialogs/drive_publish_dialog.py` | `workflow_mixin.py:open_drive_publish_dialog` (acionado por Resultados e Sincronização) | `services/destinations/google_drive.py`, `session_store.py` |
+| 5 Resultados (abas Atenção / Histórico / Relatório) | `pages/results_page.py` | `main_window.py:_refresh_results`; `workflow_mixin.py:_refresh_results_tables`, `_open_failure_origin`, `open_drive_publish_dialog` | `controllers/results_controller.py`, `storage.py:load_history` (`historico_execucoes_alquimista.jsonl`) |
 | Configurações (menu lateral: Projeto / Aparência / Rede / Agendamento / Ajuda, em `settings_stack`) | `pages/settings_page.py` | `main_window.py`: `_change_language`, `_restore_network_defaults`; `controllers/schedule_controller.py` | `ui/i18n.py`, `ui/theme.py`, `scheduler.py` |
 
 ### Sintomas comuns
@@ -123,6 +125,8 @@ alquimista/                  # Pacote principal (sem UI)
 ├── confluence_url.py        # Parser de URLs Confluence
 │
 ├── services/                # Motor de domínio
+│   ├── destinations/        # Publicação em destinos externos (Google Drive / Google Docs)
+│   │   └── google_drive.py  # OAuth2 PKCE + DPAPI + upload/update in-place (NotebookLM)
 │   ├── extraction.py        # ExtractionService (~48KB)
 │   ├── consolidation.py     # ConsolidationService (~16KB)
 │   ├── sync.py              # IncrementalSyncService (Fase 3 ~27KB)

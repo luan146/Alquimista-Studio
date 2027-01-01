@@ -49,6 +49,7 @@ ALQuimista_Base*/
 manifesto_alquimista.json
 falhas_alquimista.json
 relatorio_execucao_alquimista.json
+projeto_alquimista.json
 *.backup
 .backup_pre_pyside_*.zip
 

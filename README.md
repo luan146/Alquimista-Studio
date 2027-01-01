@@ -65,6 +65,7 @@ Your exported content remains portable instead of being locked to a specific AI 
 | 🗂️ **Knowledge-friendly** | Use exported Markdown in tools such as Obsidian or keep it as an offline archive. |
 | 🔎 **Traceable output** | Preserve source URLs, hierarchy, metadata, timestamps, and SHA-256 hashes. |
 | 🔄 **Incremental synchronization** | Compare sources, detect new/updated/removed items, and download only what changed. |
+| ☁️ **Google Drive publishing** | Publish consolidated packages as Google Docs and update them in-place (same `file_id`) for effortless NotebookLM sync. |
 | 🔐 **Security-aware** | API secrets are kept out of project files, and browser sessions are handled separately. |
 
 ---
@@ -214,6 +215,13 @@ NotebookLM and Claude/ChatGPT projects cannot open images or links that require 
 - in consolidated packages, a link to another extracted page becomes `text (ver «Title» em package.md)`.
 
 The options live in **Output → Markdown** (*Images as text*, *Read the text inside images*) and **Output → Packages** (*Links between pages become references*). Existing projects keep their previous output.
+
+### ☁️ Incremental Google Drive publishing (NotebookLM)
+
+From **Results** (and after completing an **Incremental Synchronization**), **Publish to Google Drive** uploads consolidated packages directly as **Google Docs** using Desktop OAuth2 (PKCE + local loopback, with tokens stored via DPAPI):
+
+- each published package is tracked in `drive_sync_state.json` by its Drive `file_id` and SHA-256 content hash;
+- on subsequent runs, only changed packages are updated **in-place** (keeping the same `file_id`), so NotebookLM sources can be synced without deleting and re-uploading files manually.
 
 ---
 
