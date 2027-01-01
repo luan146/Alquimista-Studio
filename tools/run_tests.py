@@ -129,12 +129,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.mode == "fast":
         marker = "unit"
-        cmd.extend(["-p", "no:pytestqt"])
+        cmd.extend(["-p", "no:qt"])
     elif args.mode == "ui":
         marker = "ui"
     elif args.mode == "build":
         marker = "build"
-        cmd.extend(["-p", "no:pytestqt"])
+        cmd.extend(["-p", "no:qt"])
     elif args.mode == "changed":
         targets, marker = _resolve_changed_targets()
         print(

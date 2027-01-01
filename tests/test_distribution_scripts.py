@@ -61,7 +61,7 @@ def test_windows_distributions_ship_tesseract_next_to_the_executable() -> None:
     assert '(Join-Path $portableRoot "tesseract")' in script
     assert '"/DTesseractDir=$tesseractStage"' in script
     assert r'DestDir: "{app}\tesseract"' in installer and "#ifdef TesseractDir" in installer
-    assert workflow.index("tesseract-ocr") < workflow.index("Run UI, build and OCR tests")
+    assert workflow.index("tesseract-ocr") < workflow.index("Run unit, build and OCR tests")
     assert workflow.index("choco install tesseract") < workflow.index("tools/build/gerar_distribuicoes.ps1")
 
 
@@ -75,7 +75,7 @@ def test_linux_distributions_ship_tesseract_and_an_installer() -> None:
     assert 'dpkg-deb --root-owner-group --build "$DEB_ROOT" "$DEB"' in script
     assert workflow.index("tools/build/gerar_portable_linux.sh") < workflow.index("tools/build/testar_pacotes_linux.sh")
     assert (
-        "needs: [lint, tests-unit, tests-ui-ocr, windows-distribution, linux-distribution]"
+        "needs: [lint, tests-unit-ocr, tests-ui, windows-distribution, linux-distribution]"
         in workflow
         and "gh release create" in workflow
     )
