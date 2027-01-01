@@ -12,6 +12,7 @@ def test_session_is_wrapped_and_round_trips_without_plaintext_cookie(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(session_store.sys, "platform", "win32")
     monkeypatch.setattr(session_store, "_crypt_protect", lambda data: b"protected:" + data)
     monkeypatch.setattr(
         session_store,
@@ -32,6 +33,7 @@ def test_plaintext_legacy_session_is_migrated_on_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(session_store.sys, "platform", "win32")
     monkeypatch.setattr(session_store, "_crypt_protect", lambda data: b"protected:" + data)
     monkeypatch.setattr(
         session_store,

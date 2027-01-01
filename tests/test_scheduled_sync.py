@@ -20,8 +20,14 @@ from alquimista.ui.controllers import RuntimeSecrets
 @pytest.fixture
 def fake_dpapi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(session_store.sys, "platform", "win32")
     monkeypatch.setattr(session_store, "_crypt_protect", lambda data: b"protected:" + data)
     monkeypatch.setattr(session_store, "_crypt_unprotect", lambda data: data.removeprefix(b"protected:"))
+
+
+def _find_md(root: Path, prefix: str) -> list[Path]:
+    needle = prefix.casefold()
+    return [path for path in root.rglob("*.md") if path.name.casefold().startswith(needle)]
 
 
 def test_remembered_token_is_encrypted_and_reloaded_only_when_opted_in(fake_dpapi: None) -> None:
@@ -65,7 +71,7 @@ def test_sync_command_extracts_and_picks_up_changes_without_the_window(tmp_path:
     log: list[str] = []
 
     assert sync_project(project_path, log.append) == EXIT_OK
-    written = list((tmp_path / "base").rglob("guia*.md"))
+    written = _find_md(tmp_path / "base", "guia")
     assert written and "Primeira versão." in written[0].read_text(encoding="utf-8")
 
     (tmp_path / "docs" / "guia.md").write_text("# Guia\n\nSegunda versão.", encoding="utf-8")
@@ -80,7 +86,7 @@ def test_sync_command_keeps_files_of_removed_documents_unless_the_project_says_s
     # The project's "apagar arquivos removidos" is off by default; --sync used to ignore it.
     project_path = _local_project(tmp_path)
     assert sync_project(project_path, lambda _message: None) == EXIT_OK
-    written = list((tmp_path / "base").rglob("guia*.md"))
+    written = _find_md(tmp_path / "base", "guia")
 
     (tmp_path / "docs" / "guia.md").unlink()
     assert sync_project(project_path, lambda _message: None) == EXIT_OK
@@ -152,7 +158,7 @@ def test_sync_command_selects_new_files_of_a_whole_folder(tmp_path: Path, fake_d
 
     assert sync_project(project_path, lambda _message: None) == EXIT_OK
 
-    assert list((tmp_path / "base").rglob("novo*.md"))
+    assert _find_md(tmp_path / "base", "novo")
     assert len(load_project(project_path).selected_keys_for("local")) == 2
 
 
